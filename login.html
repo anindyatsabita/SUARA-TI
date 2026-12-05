@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Halaman login demo front-end SUARA-TI.">
+    <title>Login | SUARA-TI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="login.css">
+    <script src="login.js" defer></script>
+  </head>
+  <body class="login-page">
+    <a class="skip-link" href="#login-content">Lewati ke konten</a>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="SUARA-TI, halaman utama">SUARA-TI</a>
+      <nav class="main-nav" aria-label="Navigasi utama">
+        <a class="nav-link" href="index.html">Home</a>
+        <a class="nav-link" href="form.html">Form</a>
+        <a class="nav-link" href="riwayat.html">Riwayat</a>
+      </nav>
+      <span class="profile-avatar" aria-hidden="true"></span>
+    </header>
+
+    <main class="login-main batik-dark" id="login-content">
+      <section class="login-shell" aria-labelledby="login-title">
+        <span class="login-eyebrow">SUARA-TI</span>
+        <h1 class="login-title" id="login-title">Masuk untuk <em>Bersuara</em></h1>
+        <p class="login-description">Isi data mahasiswa untuk membuka halaman Home pada demo ini.</p>
+
+        <form class="login-card" id="login-form" novalidate>
+          <div class="login-field">
+            <label class="login-label" for="login-name">Nama Mahasiswa</label>
+            <div class="login-input-wrap" data-login-input-wrap>
+              <svg class="login-field-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="12" cy="8" r="4"></circle>
+                <path d="M5 21v-2a7 7 0 0 1 14 0v2"></path>
+              </svg>
+              <input class="login-input" id="login-name" name="name" type="text" placeholder="Masukkan nama lengkap" autocomplete="name" aria-describedby="login-name-error" required>
+            </div>
+            <p class="login-error" id="login-name-error"></p>
+          </div>
+
+          <div class="login-field">
+            <label class="login-label" for="login-email">Email Mahasiswa</label>
+            <div class="login-input-wrap" data-login-input-wrap>
+              <svg class="login-field-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="m3 7 9 6 9-6"></path>
+              </svg>
+              <input class="login-input" id="login-email" name="email" type="email" placeholder="Masukkan email mahasiswa" autocomplete="email" aria-describedby="login-email-error" required>
+            </div>
+            <p class="login-error" id="login-email-error"></p>
+          </div>
+
+          <div class="login-field">
+            <label class="login-label" for="login-password">Password</label>
+            <div class="login-input-wrap" data-login-input-wrap>
+              <svg class="login-field-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+              </svg>
+              <input class="login-input" id="login-password" name="password" type="password" placeholder="Masukkan password" autocomplete="current-password" minlength="6" aria-describedby="login-password-error" required>
+              <button class="login-password-toggle" id="login-password-toggle" type="button" aria-label="Tampilkan password" aria-pressed="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+            <p class="login-error" id="login-password-error"></p>
+          </div>
+
+          <button class="login-submit" type="submit">Login</button>
+          <p class="login-feedback" id="login-feedback" role="status" aria-live="polite" hidden></p>
+          <p class="login-note">Akses ini hanya simulasi front-end, bukan autentikasi atau perlindungan keamanan.</p>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer login-footer">
+      <div class="footer-bottom">
+        <span>Program Studi Teknik Informatika, UIN Jakarta</span>
+        <span>© 2026 SUARA-TI. Hak cipta dilindungi.</span>
+      </div>
+    </footer>
+  </body>
+</html>
