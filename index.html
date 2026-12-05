@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Wadah aspirasi mahasiswa Teknik Informatika UIN Jakarta.">
     <title>SUARA-TI | Dari Mahasiswa, untuk Kemajuan Bersama</title>
+    <script>
+      try {
+        if (window.sessionStorage.getItem("suara-ti-demo-access") !== "granted") {
+          window.location.replace("login.html");
+        }
+      } catch {
+        window.location.replace("login.html");
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -85,7 +94,7 @@
         </div>
         <div class="footer-column">
           <h2>Navigasi</h2>
-          <a href="index.html">Home</a><a href="form.html">Form</a><a href="riwayat.html">Riwayat</a>
+          <a href="index.html">Home</a><a href="form.html">Form</a><a href="riwayat.html">Riwayat</a><a href="login.html">Login</a>
         </div>
         <div class="footer-column">
           <h2>Kontak</h2>
