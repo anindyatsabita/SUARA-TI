@@ -312,6 +312,25 @@ function setupDetail() {
 
 function setupButtonsAndNavigation() {
   document.addEventListener("click", (event) => {
+    const logoutButton = event.target.closest("[data-logout]");
+    if (logoutButton) {
+      logoutButton.disabled = true;
+      fetch("/api/logout", { method: "POST" })
+        .then((response) => {
+          if (!response.ok) throw new Error("Logout gagal.");
+          window.location.replace("/login.html");
+        })
+        .catch(() => {
+          logoutButton.disabled = false;
+          document.querySelector("[data-toast]")?.replaceChildren(
+            document.createTextNode("Tidak dapat keluar. Silakan coba lagi."),
+          );
+          const toast = document.querySelector("[data-toast]");
+          if (toast) toast.hidden = false;
+        });
+      return;
+    }
+
     const button = event.target.closest(".button");
     if (button && !reducedMotion) {
       const rect = button.getBoundingClientRect();
