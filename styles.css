@@ -120,6 +120,21 @@ a { color: inherit; }
   background: var(--blue-light);
 }
 
+.auth-logout {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 0 15px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--white);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.auth-logout:hover { background: rgb(255 255 255 / 10%); }
+
 .batik-light, .batik-dark {
   background-repeat: repeat;
   background-size: 104px 104px;

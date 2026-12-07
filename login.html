@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Halaman login demo front-end SUARA-TI.">
+    <meta name="description" content="Login mahasiswa Teknik Informatika untuk mengakses SUARA-TI.">
     <title>Login | SUARA-TI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,20 +15,14 @@
   <body class="login-page">
     <a class="skip-link" href="#login-content">Lewati ke konten</a>
     <header class="site-header">
-      <a class="brand" href="index.html" aria-label="SUARA-TI, halaman utama">SUARA-TI</a>
-      <nav class="main-nav" aria-label="Navigasi utama">
-        <a class="nav-link" href="index.html">Home</a>
-        <a class="nav-link" href="form.html">Form</a>
-        <a class="nav-link" href="riwayat.html">Riwayat</a>
-      </nav>
-      <span class="profile-avatar" aria-hidden="true"></span>
+      <a class="brand" href="login.html" aria-label="SUARA-TI, halaman login">SUARA-TI</a>
     </header>
 
     <main class="login-main batik-dark" id="login-content">
       <section class="login-shell" aria-labelledby="login-title">
         <span class="login-eyebrow">SUARA-TI</span>
         <h1 class="login-title" id="login-title">Masuk untuk <em>Bersuara</em></h1>
-        <p class="login-description">Isi data mahasiswa untuk membuka halaman Home pada demo ini.</p>
+        <p class="login-description">Masuk menggunakan akun mahasiswa Teknik Informatika yang telah didaftarkan.</p>
 
         <form class="login-card" id="login-form" novalidate>
           <div class="login-field">
@@ -63,6 +57,7 @@
 
           <button class="login-submit" type="submit">Login</button>
           <p class="login-feedback" id="login-feedback" role="status" aria-live="polite" hidden></p>
+          <p class="login-note">Akses hanya tersedia untuk akun mahasiswa yang telah didaftarkan.</p>
         </form>
       </section>
     </main>

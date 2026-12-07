@@ -14,8 +14,8 @@ const loginFields = [
   {
     input: loginPassword,
     error: document.querySelector("#login-password-error"),
-    message: "Password wajib diisi dan minimal 6 karakter.",
-    isInvalid: (input) => input.value.length < 6,
+    message: "Password wajib diisi.",
+    isInvalid: (input) => !input.value,
   },
 ];
 
@@ -52,17 +52,27 @@ loginForm.addEventListener("submit", (event) => {
     return;
   }
 
-  try {
-    window.sessionStorage.setItem("suara-ti-demo-access", "granted");
-  } catch {
-    loginFeedback.textContent = "Browser tidak mengizinkan sesi demo. Akses ke Home tidak dilanjutkan.";
-    loginFeedback.hidden = false;
-    return;
-  }
-
-  loginFeedback.textContent = "Data valid. Membuka Home. Ini hanya simulasi, bukan autentikasi.";
-  loginFeedback.hidden = false;
   const submitButton = loginForm.querySelector(".login-submit");
   submitButton.classList.add("is-pressed");
-  window.setTimeout(() => window.location.replace("index.html"), 250);
+  submitButton.disabled = true;
+  fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: loginEmail.value.trim(), password: loginPassword.value }),
+  })
+    .then(async (response) => {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Login gagal. Silakan coba lagi.");
+      window.location.replace("/index.html");
+    })
+    .catch((error) => {
+      loginFeedback.textContent = error instanceof TypeError
+        ? "Tidak dapat menghubungi server. Silakan coba lagi."
+        : error.message || "Login gagal. Silakan coba lagi.";
+      loginFeedback.hidden = false;
+      loginPassword.value = "";
+      loginPassword.focus();
+      submitButton.disabled = false;
+      submitButton.classList.remove("is-pressed");
+    });
 });
