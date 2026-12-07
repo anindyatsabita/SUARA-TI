@@ -44,7 +44,15 @@
           </label>
         </div>
         <div class="history-list" data-history-list aria-live="polite"></div>
-        <p class="empty-state" data-empty-state hidden>Tidak ada aspirasi yang sesuai dengan pencarian.</p>
+        <section class="history-empty-state panel-card" data-empty-state="personal" aria-live="polite" hidden>
+          <svg class="history-empty-icon" aria-hidden="true" viewBox="0 0 48 48">
+            <circle cx="24" cy="24" r="21"></circle>
+            <path d="M17 19h14M17 25h10M17 31h7"></path>
+          </svg>
+          <h2 data-empty-title></h2>
+          <p data-empty-description></p>
+          <a class="button button-primary" href="form.html">Buat Aspirasi</a>
+        </section>
       </div>
     </main>
     <div data-toast class="toast" role="status" aria-live="polite" hidden></div>
