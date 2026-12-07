@@ -14,8 +14,10 @@ const statuses = {
   pending: { label: "Belum Diproses", icon: "!" },
 };
 
-// Contoh aspirasi untuk demo; kiriman formulir tidak disimpan ke daftar ini.
-const aspirations = [
+const aspirations = [];
+const personalAspirations = [];
+// Retain the previous examples for direct detail links without showing them in either history.
+const sampleAspirations = [
   {
     id: "asp-01",
     category: "Akademik",
@@ -111,13 +113,30 @@ function fillFilterOptions() {
   });
 }
 
-function renderHistory(list) {
+function renderHistory(list, datasetIsEmpty, hasActiveFilters) {
   document.querySelectorAll("[data-history-list]").forEach((container) => {
     container.innerHTML = list.map(createHistoryCard).join("");
     container.querySelectorAll(".reveal").forEach((card) => revealObserver?.observe(card));
   });
   document.querySelectorAll("[data-empty-state]").forEach((empty) => {
     empty.hidden = list.length !== 0;
+    if (empty.hidden) return;
+
+    const isPersonal = empty.dataset.emptyState === "personal";
+    const title = empty.querySelector("[data-empty-title]");
+    const description = empty.querySelector("[data-empty-description]");
+    if (datasetIsEmpty) {
+      title.textContent = isPersonal ? "Belum Ada Riwayat Aspirasi" : "Belum Ada Aspirasi";
+      description.textContent = isPersonal
+        ? "Anda belum mengirimkan aspirasi. Aspirasi yang telah Anda kirimkan akan muncul di halaman ini."
+        : "Saat ini belum ada aspirasi yang dipublikasikan. Aspirasi yang telah dipublikasikan akan muncul di sini.";
+      return;
+    }
+
+    title.textContent = "Tidak ada aspirasi yang sesuai";
+    description.textContent = hasActiveFilters
+      ? "Ubah kata kunci atau filter kategori dan status untuk melihat aspirasi lainnya."
+      : "Belum ada aspirasi yang dapat ditampilkan.";
   });
 }
 
@@ -131,15 +150,16 @@ function setupFilters() {
     const category = categoryFilters[0]?.value || "";
     const status = statusFilters[0]?.value || "";
     const query = (searchFields[0]?.value || "").trim().toLocaleLowerCase("id");
+    const records = page === "history" ? personalAspirations : aspirations;
     categoryFilters.slice(1).forEach((field) => { field.value = category; });
     statusFilters.slice(1).forEach((field) => { field.value = status; });
     searchFields.slice(1).forEach((field) => { field.value = searchFields[0].value; });
-    const filtered = aspirations.filter((item) =>
+    const filtered = records.filter((item) =>
       (!category || item.category === category)
       && (!status || item.status === status)
       && (!query || `${item.category} ${item.text} ${statuses[item.status].label}`.toLocaleLowerCase("id").includes(query)),
     );
-    renderHistory(filtered);
+    renderHistory(filtered, records.length === 0, Boolean(category || status || query));
   };
 
   [...categoryFilters, ...statusFilters].forEach((field) => field.addEventListener("change", update));
@@ -169,6 +189,15 @@ function setupReveals() {
 function setupCountUp() {
   const counters = document.querySelectorAll("[data-count]");
   if (!counters.length) return;
+  const counts = {
+    total: aspirations.length,
+    complete: aspirations.filter((item) => item.status === "complete").length,
+    progress: aspirations.filter((item) => item.status === "progress").length,
+    pending: aspirations.filter((item) => item.status === "pending").length,
+  };
+  counters.forEach((element) => {
+    if (element.dataset.stat in counts) element.dataset.count = counts[element.dataset.stat];
+  });
   const animate = (element) => {
     const target = Number(element.dataset.count);
     if (reducedMotion) {
@@ -293,7 +322,8 @@ function setupDetail() {
   const card = document.querySelector("[data-detail-card]");
   if (!card) return;
   const requestedId = new URLSearchParams(window.location.search).get("id");
-  const item = aspirations.find((aspiration) => aspiration.id === requestedId);
+  const item = aspirations.find((aspiration) => aspiration.id === requestedId)
+    || sampleAspirations.find((aspiration) => aspiration.id === requestedId);
   if (!item) {
     card.innerHTML = '<p class="empty-state">Aspirasi tidak ditemukan. Silakan kembali ke daftar riwayat.</p>';
     document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";

@@ -501,6 +501,23 @@ a { color: inherit; }
 .empty-state { margin: 24px 0; color: var(--muted); text-align: center; }
 .empty-state[hidden] { display: none; }
 
+.history-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 32px 24px;
+  text-align: center;
+}
+.history-empty-state[hidden] { display: none; }
+.history-empty-state:hover { transform: none; border-color: var(--line); box-shadow: var(--shadow); }
+.history-empty-icon { width: 52px; height: 52px; color: var(--navy); }
+.history-empty-icon circle { fill: var(--blue-light); stroke: var(--navy); stroke-width: 1.5; }
+.history-empty-icon path { fill: none; stroke: var(--navy); stroke-linecap: round; stroke-width: 2; }
+.history-empty-state h2, .history-empty-state h3 { margin: 0; font-family: "Lora", serif; font-size: 21px; }
+.history-empty-state p { max-width: 560px; margin: 0; color: var(--muted); font-size: 14px; }
+.history-empty-state .button { margin-top: 6px; }
+
 .page-main { min-height: 680px; padding: 56px 24px 72px; }
 .form-page { display: flex; flex-direction: column; align-items: center; }
 .form-intro { margin-bottom: 40px; text-align: center; }
