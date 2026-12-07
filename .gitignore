@@ -1,2 +1,5 @@
 /data/users.json
 /data/users.json.tmp
+/data/aspirations.json
+/data/aspirations.json.*.tmp
+/data/uploads/
