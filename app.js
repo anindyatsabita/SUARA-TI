@@ -14,70 +14,18 @@ const statuses = {
   pending: { label: "Belum Diproses", icon: "!" },
 };
 
-const aspirations = [];
-const personalAspirations = [];
-// Retain the previous examples for direct detail links without showing them in either history.
-const sampleAspirations = [
-  {
-    id: "asp-01",
-    category: "Akademik",
-    status: "complete",
-    text: "Mohon penambahan jadwal konsultasi akademik dengan dosen pembimbing agar mahasiswa lebih mudah berdiskusi mengenai rencana studi dan tugas akhir.",
-    date: "24 Maret 2020, 12.07 WIB",
-    progress: "Jadwal konsultasi tambahan telah dibuka. Mahasiswa dapat menghubungi program studi untuk memilih waktu yang tersedia.",
-  },
-  {
-    id: "asp-02",
-    category: "Fasilitas",
-    status: "progress",
-    text: "Beberapa komputer di laboratorium sering mengalami kendala saat digunakan untuk praktikum. Mohon dilakukan pemeriksaan dan pembaruan perangkat secara berkala.",
-    date: "12 April 2020, 09.30 WIB",
-    progress: "Pemeriksaan perangkat laboratorium sedang dikoordinasikan dengan pengelola fasilitas.",
-  },
-  {
-    id: "asp-03",
-    category: "Bullying dan Kekerasan",
-    status: "pending",
-    text: "Mohon tersedia kanal pelaporan yang aman dan mudah diakses bagi mahasiswa yang mengalami atau menyaksikan perundungan maupun kekerasan di lingkungan kampus.",
-    date: "18 April 2020, 14.15 WIB",
-    progress: "Aspirasi telah diterima dan menunggu peninjauan oleh pihak terkait.",
-  },
-  {
-    id: "asp-04",
-    category: "Administrasi",
-    status: "complete",
-    text: "Informasi mengenai proses pengajuan surat keterangan aktif kuliah diharapkan dapat dipublikasikan dalam satu halaman agar mudah ditemukan.",
-    date: "21 April 2020, 10.00 WIB",
-    progress: "Panduan pengajuan surat telah dirangkum dan dapat diakses melalui kanal informasi program studi.",
-  },
-  {
-    id: "asp-05",
-    category: "Keuangan dan Beasiswa",
-    status: "progress",
-    text: "Mohon informasi jadwal dan persyaratan beasiswa disampaikan lebih awal supaya mahasiswa mempunyai waktu yang cukup untuk mempersiapkan dokumen.",
-    date: "26 April 2020, 08.45 WIB",
-    progress: "Informasi beasiswa sedang dihimpun dan akan disampaikan melalui kanal resmi program studi.",
-  },
-  {
-    id: "asp-06",
-    category: "Teknologi dan Sistem Informasi",
-    status: "pending",
-    text: "Portal akademik terkadang sulit diakses pada masa pengisian KRS. Mohon kapasitas sistem dan panduan penanganan kendala dapat ditingkatkan.",
-    date: "2 Mei 2020, 11.20 WIB",
-    progress: "Aspirasi telah diterima dan menunggu koordinasi dengan pengelola sistem informasi.",
-  },
-  {
-    id: "asp-07",
-    category: "Lainnya",
-    status: "complete",
-    text: "Akan sangat membantu apabila tersedia papan informasi kegiatan mahasiswa yang memuat agenda organisasi dan acara di lingkungan program studi.",
-    date: "5 Mei 2020, 15.10 WIB",
-    progress: "Papan informasi kegiatan mahasiswa telah disediakan pada kanal komunikasi program studi.",
-  },
-];
-
 const page = document.body.dataset.page;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
 
 function createStatusBadge(status) {
   const info = statuses[status];
@@ -86,11 +34,18 @@ function createStatusBadge(status) {
 
 function createHistoryCard(item, index) {
   const excerpt = item.text.length > 205 ? `${item.text.slice(0, 205).trimEnd()}…` : item.text;
+  const attachment = item.hasAttachment
+    ? `<span class="history-attachment">${page === "history" && item.attachment
+      ? `<a href="/api/attachments/${encodeURIComponent(item.attachment.id)}">${escapeHtml(item.attachment.originalName)}</a>`
+      : "Lampiran tersedia"}</span>`
+    : "";
   return `
     <article class="history-card panel-card reveal" style="--reveal-delay:${Math.min(index, 6) * 55}ms">
       <div class="history-copy">
-        <span class="category-chip">${item.category}</span>
-        <p>${excerpt}</p>
+        <span class="category-chip">${escapeHtml(item.category)}</span>
+        <p>${escapeHtml(excerpt)}</p>
+        <span class="history-author">${escapeHtml(item.authorName)}${item.date ? ` · ${escapeHtml(item.date)}` : ""}</span>
+        ${attachment}
       </div>
       <div class="history-progress">
         <span class="progress-label">Progress</span>
@@ -150,7 +105,6 @@ function setupFilters() {
     const category = categoryFilters[0]?.value || "";
     const status = statusFilters[0]?.value || "";
     const query = (searchFields[0]?.value || "").trim().toLocaleLowerCase("id");
-    const records = page === "history" ? personalAspirations : aspirations;
     categoryFilters.slice(1).forEach((field) => { field.value = category; });
     statusFilters.slice(1).forEach((field) => { field.value = status; });
     searchFields.slice(1).forEach((field) => { field.value = searchFields[0].value; });
@@ -162,9 +116,26 @@ function setupFilters() {
     renderHistory(filtered, records.length === 0, Boolean(category || status || query));
   };
 
+  let records = [];
   [...categoryFilters, ...statusFilters].forEach((field) => field.addEventListener("change", update));
   searchFields.forEach((field) => field.addEventListener("input", update));
   update();
+
+  fetch(page === "history" ? "/api/aspirations/mine" : "/api/aspirations/public")
+    .then(async (response) => {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Riwayat aspirasi tidak dapat dimuat.");
+      records = result;
+      update();
+    })
+    .catch((error) => {
+      renderHistory([], false, false);
+      document.querySelectorAll("[data-empty-state]").forEach((empty) => {
+        empty.hidden = false;
+        empty.querySelector("[data-empty-title]").textContent = "Riwayat tidak dapat dimuat";
+        empty.querySelector("[data-empty-description]").textContent = error.message || "Silakan coba lagi.";
+      });
+    });
 }
 
 let revealObserver;
@@ -189,15 +160,6 @@ function setupReveals() {
 function setupCountUp() {
   const counters = document.querySelectorAll("[data-count]");
   if (!counters.length) return;
-  const counts = {
-    total: aspirations.length,
-    complete: aspirations.filter((item) => item.status === "complete").length,
-    progress: aspirations.filter((item) => item.status === "progress").length,
-    pending: aspirations.filter((item) => item.status === "pending").length,
-  };
-  counters.forEach((element) => {
-    if (element.dataset.stat in counts) element.dataset.count = counts[element.dataset.stat];
-  });
   const animate = (element) => {
     const target = Number(element.dataset.count);
     if (reducedMotion) {
@@ -214,19 +176,37 @@ function setupCountUp() {
     };
     requestAnimationFrame(tick);
   };
-  if (reducedMotion || !("IntersectionObserver" in window)) {
-    counters.forEach(animate);
-    return;
-  }
-  const observer = new IntersectionObserver((entries, currentObserver) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) {
-        animate(entry.target);
-        currentObserver.unobserve(entry.target);
+  fetch("/api/stats")
+    .then(async (response) => {
+      const counts = await response.json();
+      if (!response.ok) throw new Error(counts.message || "Statistik tidak dapat dimuat.");
+      counters.forEach((element) => {
+        const key = element.dataset.stat;
+        if (!(key in counts)) return;
+        element.dataset.count = counts[key];
+        if (reducedMotion || !("IntersectionObserver" in window)) {
+          animate(element);
+          return;
+        }
+        const observer = new IntersectionObserver((entries, currentObserver) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              animate(entry.target);
+              currentObserver.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.6 });
+        observer.observe(element);
+      });
+    })
+    .catch((error) => {
+      counters.forEach((element) => { element.textContent = "–"; });
+      const toast = document.querySelector("[data-toast]");
+      if (toast) {
+        toast.textContent = error.message || "Statistik tidak dapat dimuat.";
+        toast.hidden = false;
       }
     });
-  }, { threshold: 0.6 });
-  counters.forEach((counter) => observer.observe(counter));
 }
 
 function setupForm() {
@@ -308,36 +288,53 @@ function setupForm() {
   });
 
   document.querySelector("[data-confirm-cancel]").addEventListener("click", () => dialog.close());
-  document.querySelector("[data-confirm-submit]").addEventListener("click", () => {
-    dialog.close();
-    form.reset();
-    counter.textContent = "0";
-    uploadName.textContent = "Pilih file atau seret ke sini";
-    uploadFeedback.textContent = "";
-    showToast("Simulasi berhasil. Aspirasi tidak disimpan karena situs ini belum terhubung ke backend.");
+  document.querySelector("[data-confirm-submit]").addEventListener("click", async (event) => {
+    const submitButton = event.currentTarget;
+    submitButton.disabled = true;
+    try {
+      const response = await fetch("/api/aspirations", {
+        method: "POST",
+        body: new FormData(form),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Aspirasi tidak dapat dikirim.");
+      dialog.close();
+      window.location.replace("/index.html?submitted=1");
+    } catch (error) {
+      dialog.close();
+      showToast(error.message || "Aspirasi tidak dapat dikirim. Silakan coba lagi.");
+    } finally {
+      submitButton.disabled = false;
+    }
   });
 }
 
-function setupDetail() {
+async function setupDetail() {
   const card = document.querySelector("[data-detail-card]");
   if (!card) return;
   const requestedId = new URLSearchParams(window.location.search).get("id");
-  const item = aspirations.find((aspiration) => aspiration.id === requestedId)
-    || sampleAspirations.find((aspiration) => aspiration.id === requestedId);
-  if (!item) {
+  if (!requestedId) {
     card.innerHTML = '<p class="empty-state">Aspirasi tidak ditemukan. Silakan kembali ke daftar riwayat.</p>';
-    document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
     return;
   }
-  card.innerHTML = `
-    <span class="category-chip">${item.category}</span>
-    <h2>Isi Aspirasi</h2>
-    <p class="detail-copy">${item.text}</p>
-    <div class="detail-meta">
-      <div><h3>Waktu</h3><p>${item.date}</p></div>
-      <div><h3>Status Progress</h3>${createStatusBadge(item.status)}</div>
-    </div>`;
-  document.querySelector("[data-progress-copy]").textContent = item.progress;
+  try {
+    const response = await fetch(`/api/aspirations/${encodeURIComponent(requestedId)}`);
+    const item = await response.json();
+    if (!response.ok) throw new Error(item.message || "Aspirasi tidak dapat dimuat.");
+    card.innerHTML = `
+      <span class="category-chip">${escapeHtml(item.category)}</span>
+      <h2>Isi Aspirasi</h2>
+      <p class="detail-copy">${escapeHtml(item.text)}</p>
+      <div class="detail-meta">
+        <div><h3>Pengirim</h3><p>${escapeHtml(item.authorName)}</p></div>
+        <div><h3>Waktu</h3><p>${escapeHtml(item.date)}</p></div>
+        <div><h3>Status Progress</h3>${createStatusBadge(item.status)}</div>
+      </div>`;
+    document.querySelector("[data-progress-copy]").textContent = `Status aspirasi saat ini: ${statuses[item.status].label}.`;
+  } catch (error) {
+    card.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Aspirasi tidak dapat dimuat.")}</p>`;
+    document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
+  }
 }
 
 function setupButtonsAndNavigation() {

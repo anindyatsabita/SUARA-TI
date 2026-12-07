@@ -517,6 +517,8 @@ a { color: inherit; }
 .history-empty-state h2, .history-empty-state h3 { margin: 0; font-family: "Lora", serif; font-size: 21px; }
 .history-empty-state p { max-width: 560px; margin: 0; color: var(--muted); font-size: 14px; }
 .history-empty-state .button { margin-top: 6px; }
+.history-author, .history-attachment { display: block; margin-top: 7px; color: var(--muted); font-size: 12px; }
+.history-attachment a { color: var(--navy); font-weight: 600; }
 
 .page-main { min-height: 680px; padding: 56px 24px 72px; }
 .form-page { display: flex; flex-direction: column; align-items: center; }
