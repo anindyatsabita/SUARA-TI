@@ -1,17 +1,10 @@
 const loginForm = document.querySelector("#login-form");
-const loginName = document.querySelector("#login-name");
 const loginEmail = document.querySelector("#login-email");
 const loginPassword = document.querySelector("#login-password");
 const loginPasswordToggle = document.querySelector("#login-password-toggle");
 const loginFeedback = document.querySelector("#login-feedback");
 
 const loginFields = [
-  {
-    input: loginName,
-    error: document.querySelector("#login-name-error"),
-    message: "Nama mahasiswa wajib diisi.",
-    isInvalid: (input) => !input.value.trim(),
-  },
   {
     input: loginEmail,
     error: document.querySelector("#login-email-error"),
