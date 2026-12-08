@@ -1,0 +1,51 @@
+CREATE DATABASE IF NOT EXISTS suara_ti;
+USE suara_ti;
+
+CREATE TABLE mahasiswa (
+  nim VARCHAR(20) PRIMARY KEY,
+  nama_mahasiswa VARCHAR(100) NOT NULL,
+  email_mahasiswa VARCHAR(100) NOT NULL UNIQUE
+);
+
+CREATE TABLE pihak_kampus (
+  id_unit INT AUTO_INCREMENT PRIMARY KEY,
+  nama_unit VARCHAR(100) NOT NULL,
+  email_unit VARCHAR(100)
+);
+
+CREATE TABLE administrator (
+  id_admin INT AUTO_INCREMENT PRIMARY KEY,
+  nama_admin VARCHAR(100) NOT NULL,
+  email_admin VARCHAR(100) NOT NULL UNIQUE
+);
+
+CREATE TABLE form_aspirasi (
+  id_aspirasi INT AUTO_INCREMENT PRIMARY KEY,
+  nim VARCHAR(20) NOT NULL,
+  id_unit INT NULL,
+  id_admin INT NULL,
+  isi_aspirasi TEXT NOT NULL,
+  kategori VARCHAR(30) NOT NULL,
+  anonim TINYINT(1) NOT NULL DEFAULT 0,
+  status VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
+  lampiran VARCHAR(255) NULL,
+  tanggal_kirim DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (nim) REFERENCES mahasiswa(nim),
+  FOREIGN KEY (id_unit) REFERENCES pihak_kampus(id_unit),
+  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
+);
+
+CREATE TABLE riwayat_status (
+  id_riwayat INT AUTO_INCREMENT PRIMARY KEY,
+  id_aspirasi INT NOT NULL,
+  id_admin INT NULL,
+  status VARCHAR(20) NOT NULL,
+  tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
+  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
+);
+
+-- test data
+INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
+INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');
+INSERT INTO pihak_kampus (nama_unit, email_unit) VALUES ('Bagian Akademik', 'akademik@kampus.ac.id');
