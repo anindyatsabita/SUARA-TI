@@ -14,8 +14,8 @@ const loginFields = [
   {
     input: loginPassword,
     error: document.querySelector("#login-password-error"),
-    message: "Password wajib diisi.",
-    isInvalid: (input) => !input.value,
+    message: "Password harus berisi minimal 8 karakter.",
+    isInvalid: (input) => input.value.length < 8,
   },
 ];
 

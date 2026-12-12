@@ -26,24 +26,49 @@
     <main class="page-main history-page batik-light" id="konten">
       <div class="history-wrap">
         <h1 class="page-title history-title reveal">Progress Tindak Lanjut Aspirasi Mahasiswa<br class="desktop-break"> Teknik Informatika UIN Jakarta</h1>
-        <div class="filter-row history-filters reveal">
-          <label class="filter-field">
-            <span>Kategori</span>
-            <select data-filter="category" aria-label="Filter kategori aspirasi"></select>
-          </label>
-          <label class="filter-field">
-            <span>Status</span>
-            <select data-filter="status" aria-label="Filter status aspirasi"></select>
-          </label>
+        <div class="filter-row history-filters history-controls reveal">
+          <div class="filter-field sort-field">
+            <span>Urutkan</span>
+            <div class="sort-control">
+              <button class="sort-toggle" type="button" data-sort-toggle aria-haspopup="listbox" aria-expanded="false">
+                <span data-sort-label>Terbaru</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="sort-options" data-sort-options role="listbox" aria-label="Urutkan aspirasi" hidden></div>
+            </div>
+          </div>
+          <div class="filter-field filter-field-control">
+            <span>Filter</span>
+            <div class="filter-popover-anchor">
+              <button class="filter-toggle" type="button" data-filter-toggle aria-haspopup="dialog" aria-expanded="false">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.1v5.2l-3.6 1.8v-7z"/></svg>
+                <span>Filter</span>
+                <span class="filter-count" data-filter-count hidden></span>
+              </button>
+              <div class="filter-popover" data-filter-panel role="dialog" aria-label="Filter aspirasi" hidden>
+                <div class="filter-popover-header">
+                  <h3>Filter aspirasi</h3>
+                  <button class="filter-close" type="button" data-filter-close aria-label="Tutup filter">×</button>
+                </div>
+                <div class="filter-popover-body" data-filter-options></div>
+                <div class="filter-popover-actions">
+                  <button class="filter-reset" type="button" data-filter-reset>Reset</button>
+                  <button class="button button-primary filter-apply" type="button" data-filter-apply>Tampilkan 0 hasil</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <label class="filter-field search-field">
             <span>Cari</span>
             <span class="search-control">
               <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
-              <input type="search" data-filter="search" placeholder="Cari aspirasi" autocomplete="off">
+              <input type="search" data-filter-search placeholder="Cari aspirasi" autocomplete="off">
             </span>
           </label>
         </div>
         <div class="history-list" data-history-list aria-live="polite"></div>
+        <p class="history-summary" data-history-summary aria-live="polite"></p>
+        <nav class="pagination" data-pagination aria-label="Pagination aspirasi" hidden></nav>
         <section class="history-empty-state panel-card" data-empty-state="personal" aria-live="polite" hidden>
           <svg class="history-empty-icon" aria-hidden="true" viewBox="0 0 48 48">
             <circle cx="24" cy="24" r="21"></circle>
@@ -51,6 +76,7 @@
           </svg>
           <h2 data-empty-title></h2>
           <p data-empty-description></p>
+          <button class="button button-light" type="button" data-reset-filters>Reset filter</button>
           <a class="button button-primary" href="form.html">Buat Aspirasi</a>
         </section>
       </div>
