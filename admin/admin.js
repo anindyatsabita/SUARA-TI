@@ -119,6 +119,25 @@
     </article>`;
   }
 
+  function createHistoryCard(item, index) {
+    const record = model.records.find((aspiration) => aspiration.id === item.recordId);
+    const text = item.info || item.text;
+    const excerpt = text.length > 205 ? `${text.slice(0, 205).trimEnd()}…` : text;
+    const aspirationExcerpt = item.text.length > 110 ? `${item.text.slice(0, 110).trimEnd()}…` : item.text;
+    return `<article class="history-card admin-history-card panel-card reveal" style="--reveal-delay:${Math.min(index, 6) * 55}ms">
+      <div class="history-copy">
+        <div class="history-card-topline"><span class="category-chip">${escapeHtml(item.category)}</span>${createUpvote({ upvotes: record?.upvotes || 0 })}</div>
+        <p>${escapeHtml(excerpt)}</p>
+        <span class="update-context">Aspirasi: ${escapeHtml(aspirationExcerpt)}</span>
+        <span class="admin-update-time">${escapeHtml(formatDate(item.updatedAt))}</span>
+      </div>
+      <div class="history-progress">
+        <span class="progress-label">Status pembaruan</span>${statusBadge(item.status)}
+        <a class="button button-light detail-link" data-detail-link href="detail.html?id=${encodeURIComponent(item.recordId)}&amp;from=history">Lihat Detail</a>
+      </div>
+    </article>`;
+  }
+
   function setupDashboardStats() {
     const countByStatus = model.records.reduce((counts, item) => {
       counts[item.status] += 1;
@@ -179,10 +198,11 @@
       <span>${option.label}</span><span class="sort-check" aria-hidden="true">✓</span>
     </button>`).join("");
 
-    const selectedRows = (categoriesSelected, statusesSelected, query) => model.records.filter((item) =>
+    const sourceItems = page === "history" ? model.updates : model.records;
+    const selectedRows = (categoriesSelected, statusesSelected, query) => sourceItems.filter((item) =>
       (!categoriesSelected.length || categoriesSelected.includes(item.category))
       && (!statusesSelected.length || statusesSelected.includes(item.status))
-      && (!query || `${item.category} ${item.text} ${statuses[item.status].label}`
+      && (!query || `${item.category} ${item.text} ${item.info || ""} ${statuses[item.status].label}`
         .toLocaleLowerCase("id").includes(query.toLocaleLowerCase("id"))),
     );
     const updateFilterCount = () => {
@@ -205,9 +225,11 @@
     const render = () => {
       const filtered = selectedRows(selectedCategories, selectedStatuses, filterSearch.value.trim());
       const sorted = [...filtered].sort((a, b) => {
-        const dateDifference = new Date(b.createdAt) - new Date(a.createdAt);
-        if (sort === "upvotes-desc") return b.upvotes - a.upvotes || dateDifference;
-        if (sort === "upvotes-asc") return a.upvotes - b.upvotes || dateDifference;
+        const dateDifference = new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
+        const aUpvotes = a.upvotes || model.records.find((record) => record.id === a.recordId)?.upvotes || 0;
+        const bUpvotes = b.upvotes || model.records.find((record) => record.id === b.recordId)?.upvotes || 0;
+        if (sort === "upvotes-desc") return bUpvotes - aUpvotes || dateDifference;
+        if (sort === "upvotes-asc") return aUpvotes - bUpvotes || dateDifference;
         return sort === "created-asc" ? -dateDifference : dateDifference;
       });
       const pageCount = Math.max(1, Math.ceil(sorted.length / 10));
@@ -215,12 +237,13 @@
       const start = (currentPage - 1) * 10;
       const pageItems = sorted.slice(start, start + 10);
       const list = document.querySelector("[data-history-list]");
-      list.innerHTML = pageItems.map(createDashboardCard).join("");
+      const createCard = page === "history" ? createHistoryCard : createDashboardCard;
+      list.innerHTML = pageItems.map(createCard).join("");
       showReveals(list);
       const summary = document.querySelector("[data-history-summary]");
       summary.textContent = sorted.length
         ? `Menampilkan ${start + 1}–${Math.min(start + pageItems.length, sorted.length)} dari ${sorted.length} aspirasi`
-        : "Menampilkan 0 aspirasi";
+        : page === "history" ? "Menampilkan 0 pembaruan" : "Menampilkan 0 aspirasi";
       const pagination = document.querySelector("[data-pagination]");
       pagination.hidden = sorted.length <= 10;
       pagination.innerHTML = sorted.length <= 10 ? "" : `
@@ -230,10 +253,15 @@
       const empty = document.querySelector("[data-empty-state]");
       empty.hidden = sorted.length !== 0;
       if (!empty.hidden) {
-        empty.querySelector("[data-empty-title]").textContent = model.records.length ? "Tidak ada aspirasi yang sesuai" : "Belum Ada Aspirasi";
-        empty.querySelector("[data-empty-description]").textContent = model.records.length
-          ? "Ubah kata kunci atau filter kategori dan status untuk melihat aspirasi lainnya."
-          : "Aspirasi yang masuk akan muncul di halaman ini.";
+        const totalItems = page === "history" ? model.updates.length : model.records.length;
+        empty.querySelector("[data-empty-title]").textContent = totalItems
+          ? page === "history" ? "Tidak ada pembaruan yang sesuai" : "Tidak ada aspirasi yang sesuai"
+          : page === "history" ? "Belum Ada Riwayat Pembaruan" : "Belum Ada Aspirasi";
+        empty.querySelector("[data-empty-description]").textContent = totalItems
+          ? "Ubah kata kunci atau filter kategori dan status untuk melihat hasil lainnya."
+          : page === "history"
+            ? "Pembaruan tindak lanjut yang Anda lakukan akan muncul di halaman ini."
+            : "Aspirasi yang masuk akan muncul di halaman ini.";
       }
       syncState();
       updateFilterCount();
@@ -430,4 +458,5 @@
     setupDashboardStats();
     setupFilters();
   }
+  if (page === "history") setupFilters();
 })();
