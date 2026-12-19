@@ -10,7 +10,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles.css">
     <link rel="stylesheet" href="admin.css">
-    <script src="mock-data.js" defer></script>
     <script src="admin.js" defer></script>
   </head>
   <body data-admin-page="detail">
@@ -24,9 +23,9 @@
         <a class="nav-link" href="riwayat.html">Riwayat</a>
       </nav>
       <div class="avatar-menu">
-        <button class="profile-avatar" type="button" data-avatar-toggle aria-label="Menu profil admin" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">N</span></button>
+        <button class="profile-avatar" type="button" data-avatar-toggle aria-label="Menu profil admin" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true" data-avatar-initial>A</span></button>
         <div class="avatar-popover" data-avatar-menu hidden>
-          <span class="avatar-name">Nadia Putri</span><span class="avatar-role">Administrator</span>
+          <span class="avatar-name">Admin</span><span class="avatar-role">Administrator</span>
           <button type="button" data-logout>Keluar</button>
         </div>
       </div>
@@ -44,30 +43,33 @@
         <section class="progress-card panel-card reveal" aria-labelledby="progress-title">
           <h2 id="progress-title">Informasi Progress Tindak Lanjut</h2>
           <p data-progress-copy>Memuat informasi tindak lanjut…</p>
-          <ol class="status-history" data-status-history aria-label="Riwayat status aspirasi"></ol>
-        </section>
-        <section class="panel-card status-editor reveal" aria-labelledby="status-editor-title">
-          <h2 id="status-editor-title">Perbarui status</h2>
-          <div class="status-editor-grid">
-            <div class="status-field">
-              <span id="status-update-label">Status progress</span>
-              <div class="status-select-anchor">
-                <button class="status-select-toggle" type="button" data-status-toggle aria-labelledby="status-update-label current-status-label" aria-haspopup="listbox" aria-expanded="false" disabled>
-                  <span data-current-status id="current-status-label">Memuat status…</span>
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div class="status-select-options" data-status-options role="listbox" aria-labelledby="status-update-label" hidden></div>
+          <div class="progress-card-actions">
+            <button class="button button-light" type="button" data-edit-status aria-controls="status-editor" aria-expanded="false">Edit Tindak Lanjut</button>
+          </div>
+          <div class="status-editor" id="status-editor" data-status-editor aria-labelledby="status-editor-title" hidden>
+            <h3 id="status-editor-title">Perbarui tindak lanjut</h3>
+            <div class="status-editor-grid">
+              <div class="status-field">
+                <span id="status-update-label">Status progress</span>
+                <div class="status-select-anchor">
+                  <button class="status-select-toggle" type="button" data-status-toggle aria-labelledby="status-update-label current-status-label" aria-haspopup="listbox" aria-expanded="false" disabled>
+                    <span data-current-status id="current-status-label">Memuat status…</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="status-select-options" data-status-options role="listbox" aria-labelledby="status-update-label" hidden></div>
+                </div>
+              </div>
+              <div class="follow-up-field" data-follow-up-field hidden>
+                <label for="follow-up-info">Informasi tindak lanjut <span aria-hidden="true">*</span></label>
+                <textarea id="follow-up-info" maxlength="500" aria-describedby="follow-up-error follow-up-hint follow-up-count" placeholder="Jelaskan tindak lanjut status ini"></textarea>
+                <div class="follow-up-help"><span id="follow-up-hint">Wajib diisi, maksimal 500 karakter.</span><span id="follow-up-count">0 / 500</span></div>
+                <p class="follow-up-error" id="follow-up-error" role="status" aria-live="polite"></p>
               </div>
             </div>
-            <div class="follow-up-field" data-follow-up-field hidden>
-              <label for="follow-up-info">Informasi tindak lanjut <span aria-hidden="true">*</span></label>
-              <textarea id="follow-up-info" maxlength="500" aria-describedby="follow-up-error follow-up-hint follow-up-count" placeholder="Jelaskan tindak lanjut status ini"></textarea>
-              <div class="follow-up-help"><span id="follow-up-hint">Wajib diisi, maksimal 500 karakter.</span><span id="follow-up-count">0 / 500</span></div>
-              <p class="follow-up-error" id="follow-up-error" role="status" aria-live="polite"></p>
+            <div class="status-editor-actions">
+              <button class="button button-light" type="button" data-cancel-edit>Batalkan</button>
+              <button class="button button-primary" type="button" data-save-status disabled>Simpan Pembaruan</button>
             </div>
-          </div>
-          <div class="status-editor-actions">
-            <button class="button button-primary" type="button" data-save-status disabled>Simpan Pembaruan</button>
           </div>
         </section>
         <a class="button button-light back-button reveal" href="dashboard.html" data-back-button>← Kembali</a>

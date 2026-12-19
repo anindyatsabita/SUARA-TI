@@ -27,11 +27,13 @@
 .admin-controls .sort-toggle, .admin-controls .filter-toggle { min-height: 46px; }
 .admin-upvote { pointer-events: none; cursor: default; }
 .admin-upvote:hover, .admin-upvote:active { transform: none; border-color: #9aabba; background: var(--white); }
-.history-progress .status-badge { justify-self: start; }
 .history-progress .detail-link { width: 100%; }
 .admin-page .history-list { gap: 16px; }
 .admin-page .history-card { min-height: 148px; }
 .admin-page .history-copy p { margin-top: 8px; }
+.admin-page .status-select-toggle .status-badge,
+.admin-page .status-option .status-badge,
+.admin-page .filter-status-option .status-badge { min-width: 140px; }
 .admin-footer { margin-top: 0; }
 .empty-attachment { margin: 0; color: var(--muted); font-size: 13px; }
 .admin-detail-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -65,8 +67,10 @@
 .admin-history-card .history-copy p { -webkit-line-clamp: 2; }
 .admin-history-card .update-context { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .admin-update-time { margin-top: 6px; color: var(--muted); font-size: 11px; }
-.status-editor { margin-top: 24px; }
-.status-editor h2 { margin: 0 0 14px; font-family: "Lora", serif; font-size: 20px; }
+.progress-card-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
+.progress-card-actions .button[hidden] { display: none; }
+.status-editor { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.status-editor h3 { margin: 0 0 14px; font-family: "Lora", serif; font-size: 18px; }
 .status-editor[hidden] { display: none; }
 .status-editor-grid { display: grid; grid-template-columns: minmax(220px, .75fr) minmax(0, 1.25fr); align-items: start; gap: 20px; }
 .status-field, .follow-up-field { display: grid; min-width: 0; gap: 8px; }

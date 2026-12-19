@@ -1,10 +1,23 @@
 (() => {
   const page = document.body.dataset.adminPage;
-  const { categories, statuses } = window.SUARA_ADMIN_DATA;
+  const categories = [
+    "Akademik",
+    "Fasilitas",
+    "Bullying dan Kekerasan",
+    "Administrasi",
+    "Keuangan dan Beasiswa",
+    "Teknologi dan Sistem Informasi",
+    "Lainnya",
+  ];
+  const statuses = {
+    complete: { label: "Sudah Tuntas", icon: "✓" },
+    progress: { label: "Sedang Diproses", icon: "◷" },
+    pending: { label: "Belum Diproses", icon: "!" },
+  };
   const savedSession = sessionStorage.getItem("suara-ti-admin-session");
   const session = savedSession ? JSON.parse(savedSession) : null;
-  const adminName = session?.role === "admin" && session.name ? session.name : window.SUARA_ADMIN_DATA.adminName;
-  const storageKey = `suara-ti-admin-data-${encodeURIComponent(adminName.toLocaleLowerCase("id"))}`;
+  const adminName = session?.role === "admin" && session.name ? session.name : "Admin";
+  const storageKey = `suara-ti-admin-state-v2-${encodeURIComponent(adminName.toLocaleLowerCase("id"))}`;
   const returnKey = "suara-ti-admin-return-state";
   const listStateKey = `suara-ti-admin-list-state-${page}`;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -17,23 +30,14 @@
   let model;
   let revealObserver;
 
-  function clone(value) {
-    return JSON.parse(JSON.stringify(value));
-  }
-
   function loadModel() {
     const stored = localStorage.getItem(storageKey);
-    if (!stored) {
-      const initial = clone(window.SUARA_ADMIN_DATA);
-      initial.adminName = adminName;
-      initial.updates.forEach((item) => { item.adminName = adminName; });
-      return initial;
-    }
+    if (!stored) return { records: [], updates: [], adminName };
     const saved = JSON.parse(stored);
     if (!Array.isArray(saved.records) || !Array.isArray(saved.updates)) {
       throw new Error("Data admin tersimpan tidak valid.");
     }
-    return saved;
+    return { ...saved, adminName };
   }
 
   function escapeHtml(value) {
@@ -399,6 +403,10 @@
     const menu = document.querySelector("[data-avatar-menu]");
     if (!toggle || !menu) return;
     document.querySelectorAll(".avatar-name").forEach((name) => { name.textContent = model.adminName; });
+    const avatarInitial = toggle.querySelector("[data-avatar-initial], span");
+    if (avatarInitial) {
+      avatarInitial.textContent = Array.from(model.adminName.trim())[0]?.toLocaleUpperCase("id") || "A";
+    }
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";
       menu.hidden = !open;
@@ -469,7 +477,8 @@
     if (!record) {
       card.innerHTML = '<p class="empty-state">Aspirasi tidak ditemukan. Silakan kembali ke daftar.</p>';
       document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
-      document.querySelector(".status-editor").hidden = true;
+      document.querySelector("[data-status-editor]").hidden = true;
+      document.querySelector("[data-edit-status]").hidden = true;
       return;
     }
 
@@ -504,7 +513,6 @@
     document.querySelector("[data-progress-copy]").textContent = record.followUpInfo || "Belum ada informasi tindak lanjut.";
     document.querySelector("[data-current-status]").innerHTML = statusBadge(record.status);
     document.querySelector("[data-status-toggle]").disabled = false;
-    renderStatusHistory(record);
     setupStatusEditor(record);
 
     const dialog = document.querySelector("[data-attachment-dialog]");
@@ -540,22 +548,13 @@
     });
   }
 
-  function renderStatusHistory(record) {
-    const history = document.querySelector("[data-status-history]");
-    const events = record.statusHistory?.length
-      ? record.statusHistory
-      : [{ status: record.status, info: record.followUpInfo, updatedAt: record.completedAt || record.processedAt || record.createdAt }];
-    history.innerHTML = events.map((event) => `<li>
-      <strong>${statusBadge(event.status)}</strong>
-      <p>${escapeHtml(event.info || "Informasi tindak lanjut belum tersedia.")}</p>
-      <time datetime="${escapeHtml(event.updatedAt)}">${escapeHtml(formatDate(event.updatedAt))}</time>
-    </li>`).join("");
-  }
-
   function setupStatusEditor(record) {
     const toggle = document.querySelector("[data-status-toggle]");
     const options = document.querySelector("[data-status-options]");
     const currentLabel = document.querySelector("[data-current-status]");
+    const editButton = document.querySelector("[data-edit-status]");
+    const editor = document.querySelector("[data-status-editor]");
+    const cancelEditButton = document.querySelector("[data-cancel-edit]");
     const followUpField = document.querySelector("[data-follow-up-field]");
     const followUpInput = document.querySelector("#follow-up-info");
     const followUpError = document.querySelector("#follow-up-error");
@@ -609,7 +608,32 @@
       updateForm();
       closeOptions(true);
     };
+    const closeEditor = (returnFocus = true) => {
+      window.clearTimeout(hideFollowUpTimer);
+      closeOptions();
+      selectedStatus = record.status;
+      currentLabel.innerHTML = statusBadge(record.status);
+      options.querySelectorAll("[role=option]").forEach((option) => {
+        option.setAttribute("aria-selected", String(option.dataset.statusValue === record.status));
+      });
+      followUpInput.value = "";
+      followUpError.textContent = "";
+      followUpInput.setAttribute("aria-invalid", "false");
+      updateForm();
+      editor.hidden = true;
+      editButton.hidden = false;
+      editButton.setAttribute("aria-expanded", "false");
+      if (returnFocus) editButton.focus();
+    };
 
+    editButton.addEventListener("click", () => {
+      editor.hidden = false;
+      editButton.hidden = true;
+      editButton.setAttribute("aria-expanded", "true");
+      updateForm();
+      toggle.focus();
+    });
+    cancelEditButton.addEventListener("click", () => closeEditor());
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";
       if (!open) {
@@ -720,12 +744,8 @@
       document.querySelector("[data-detail-card] [data-processed-at]").textContent = formatDate(record.processedAt);
       document.querySelector("[data-detail-card] [data-completed-at]").textContent = formatDate(record.completedAt);
       document.querySelector("[data-progress-copy]").textContent = info;
-      renderStatusHistory(record);
       confirmDialog.close();
-      selectedStatus = record.status;
-      followUpInput.value = "";
-      followUpError.textContent = "";
-      updateForm();
+      closeEditor();
       toast.classList.remove("is-error");
       toast.textContent = "Pembaruan status berhasil disimpan.";
       toast.hidden = false;

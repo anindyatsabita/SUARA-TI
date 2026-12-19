@@ -591,7 +591,7 @@ async function setupDetail() {
         <div><h3>Waktu</h3><p>${escapeHtml(formatRecordDate(item))}</p></div>
         <div><h3>Status Progress</h3>${createStatusBadge(item.status)}</div>
       </div>`;
-    document.querySelector("[data-progress-copy]").textContent = `Status aspirasi saat ini: ${statuses[item.status].label}.`;
+    document.querySelector("[data-progress-copy]").textContent = item.followUpInfo || "Belum ada informasi tindak lanjut.";
   } catch (error) {
     card.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Aspirasi tidak dapat dimuat.")}</p>`;
     document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
