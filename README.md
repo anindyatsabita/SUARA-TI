@@ -12,3 +12,15 @@ Nama Fitur: Pengiriman Aspirasi Mahasiswa
 
 Deskripsi:
 Sistem menyediakan fitur bagi mahasiswa untuk mengirimkan aspirasi dengan memilih kategori masalah, mengisi isi aspirasi, melampirkan foto atau file pendukung secara opsional, serta memilih visibilitas identitas (anonim atau tidak). Sebelum aspirasi disimpan, sistem akan melakukan validasi kelengkapan formulir. Jika aspirasi berhasil melewati pemeriksaan, sistem akan menyimpan data lokal dan menghasilkan ID unik yang dapat digunakan untuk melacak status aspirasi.
+
+## Antarmuka Admin
+
+Halaman admin berada di `admin/`. Untuk mencoba antarmukanya tanpa backend, jalankan server file statis dari root repositori:
+
+```powershell
+py -m http.server 8000
+```
+
+Buka `http://localhost:8000/admin/dashboard.html`. Tidak ada aspirasi, lampiran, atau riwayat pembaruan dummy. Tanpa integrasi API, Dashboard dan Riwayat menampilkan state kosong. Login admin memerlukan endpoint backend `/auth/admin/login`.
+
+Sebelum menghubungkan data nyata, backend perlu menyediakan kontrak field dan status yang konsisten dengan UI, menyimpan informasi tindak lanjut per pembaruan, serta memastikan API admin tidak mengirim identitas pengirim ke browser. Antarmuka admin sengaja hanya menampilkan pengirim sebagai anonim. Endpoint admin yang tersedia saat ini memeriksa email saja; autentikasi dan otorisasi server harus diperkuat sebelum digunakan untuk data nyata. Endpoint login mahasiswa yang digunakan UI juga belum sesuai dengan route dan field yang dipasang server.

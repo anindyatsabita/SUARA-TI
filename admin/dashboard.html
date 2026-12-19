@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Dashboard admin SUARA-TI untuk memantau dan menindaklanjuti aspirasi mahasiswa.">
+    <title>Dashboard Admin | SUARA-TI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="admin.css">
+    <script src="admin.js" defer></script>
+  </head>
+  <body data-admin-page="dashboard">
+    <a class="skip-link" href="#konten">Lewati ke konten</a>
+    <header class="site-header admin-header">
+      <a class="admin-brand-group" href="dashboard.html" aria-label="SUARA-TI Admin, Dashboard">
+        <span class="brand">SUARA-TI</span><span class="admin-mark">Admin</span>
+      </a>
+      <nav class="main-nav" aria-label="Navigasi utama">
+        <a class="nav-link is-active" href="dashboard.html" aria-current="page">Dashboard</a>
+        <a class="nav-link" href="riwayat.html">Riwayat</a>
+      </nav>
+      <div class="avatar-menu">
+        <button class="profile-avatar" type="button" data-avatar-toggle aria-label="Menu profil admin" aria-haspopup="true" aria-expanded="false">
+          <span aria-hidden="true" data-avatar-initial>A</span>
+        </button>
+        <div class="avatar-popover" data-avatar-menu hidden>
+          <span class="avatar-name">Admin</span>
+          <span class="avatar-role">Administrator</span>
+          <button type="button" data-logout>Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-main admin-page batik-light" id="konten">
+      <div class="admin-wrap">
+        <div class="admin-page-heading reveal">
+          <span class="admin-eyebrow">RUANG KERJA ADMIN</span>
+          <h1 class="page-title">Dashboard</h1>
+          <p>Pantau aspirasi mahasiswa dan progres tindak lanjutnya.</p>
+        </div>
+        <section class="stats-grid admin-stats" aria-label="Statistik aspirasi">
+          <article class="stat-card reveal"><strong data-stat="total">0</strong><span><i class="stat-dot dot-navy"></i>Total aspirasi</span></article>
+          <article class="stat-card reveal"><strong data-stat="complete">0</strong><span><i class="stat-dot dot-green"></i>Sudah Tuntas</span></article>
+          <article class="stat-card reveal"><strong data-stat="progress">0</strong><span><i class="stat-dot dot-yellow"></i>Sedang Diproses</span></article>
+          <article class="stat-card reveal"><strong data-stat="pending">0</strong><span><i class="stat-dot dot-red"></i>Belum Diproses</span></article>
+        </section>
+
+        <section class="admin-list-section" aria-labelledby="aspiration-title">
+          <div class="admin-section-heading reveal">
+            <div><span class="admin-eyebrow">ASPIRASI MAHASISWA</span><h2 class="section-title" id="aspiration-title">Semua Aspirasi</h2></div>
+            <span class="record-count" data-total-count>0 aspirasi</span>
+          </div>
+          <div class="filter-row history-controls admin-controls reveal">
+            <div class="filter-field sort-field">
+              <span>Urutkan</span>
+              <div class="sort-control">
+                <button class="sort-toggle" type="button" data-sort-toggle aria-haspopup="listbox" aria-expanded="false">
+                  <span data-sort-label>Terbaru</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="sort-options" data-sort-options role="listbox" aria-label="Urutkan aspirasi" hidden></div>
+              </div>
+            </div>
+            <div class="filter-field filter-field-control">
+              <span>Filter</span>
+              <div class="filter-popover-anchor">
+                <button class="filter-toggle" type="button" data-filter-toggle aria-haspopup="dialog" aria-expanded="false">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.1v5.2l-3.6 1.8v-7z"/></svg>
+                  <span>Filter</span><span class="filter-count" data-filter-count hidden></span>
+                </button>
+                <div class="filter-popover" data-filter-panel role="dialog" aria-label="Filter aspirasi" hidden>
+                  <div class="filter-popover-header"><h3>Filter aspirasi</h3><button class="filter-close" type="button" data-filter-close aria-label="Tutup filter">×</button></div>
+                  <div class="filter-popover-body" data-filter-options></div>
+                  <div class="filter-popover-actions"><button class="filter-reset" type="button" data-filter-reset>Reset</button><button class="button button-primary filter-apply" type="button" data-filter-apply>Tampilkan 0 hasil</button></div>
+                </div>
+              </div>
+            </div>
+            <label class="filter-field search-field">
+              <span>Cari</span>
+              <span class="search-control">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                <input type="search" data-filter-search placeholder="Cari aspirasi" autocomplete="off">
+              </span>
+            </label>
+          </div>
+          <div class="history-list" data-history-list aria-live="polite"></div>
+          <p class="history-summary" data-history-summary aria-live="polite"></p>
+          <nav class="pagination" data-pagination aria-label="Pagination aspirasi" hidden></nav>
+          <section class="history-empty-state panel-card" data-empty-state aria-live="polite" hidden>
+            <svg class="history-empty-icon" aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"></circle><path d="M17 19h14M17 25h10M17 31h7"></path></svg>
+            <h2 data-empty-title></h2><p data-empty-description></p>
+            <button class="button button-light" type="button" data-reset-filters>Reset filter</button>
+          </section>
+        </section>
+      </div>
+    </main>
+    <div data-toast class="toast" role="status" aria-live="polite" hidden></div>
+    <footer class="site-footer">
+      <div class="footer-main">
+        <div class="footer-about"><a class="footer-brand" href="dashboard.html">SUARA-TI</a><p>Wadah resmi aspirasi mahasiswa Teknik Informatika.</p></div>
+        <div class="footer-column"><h2>Navigasi</h2><a href="dashboard.html">Dashboard</a><a href="riwayat.html">Riwayat</a></div>
+        <div class="footer-column"><h2>Kontak</h2><a href="mailto:aspirasi@ti.example.ac.id">aspirasi@ti.example.ac.id</a><a href="https://instagram.com/suara.ti.example">@suara.ti.example</a><a href="tel:+622100000000">(021) 0000 0000</a></div>
+      </div>
+      <div class="footer-bottom"><span>Program Studi Teknik Informatika, UIN Jakarta</span><span>© 2026 SUARA-TI. Hak cipta dilindungi.</span></div>
+    </footer>
+  </body>
+</html>

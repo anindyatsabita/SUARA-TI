@@ -52,6 +52,33 @@
   font-size: 14px;
 }
 
+.login-role-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 5px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+}
+
+.login-role-tab {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: rgb(255 255 255 / 92%);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.login-role-tab:hover { transform: translateY(-1px); background: rgb(255 255 255 / 12%); }
+.login-role-tab[aria-selected="true"] { border-color: var(--line); color: var(--ink); background: var(--panel); }
+.login-role-tab:focus-visible { outline: 3px solid var(--blue-light); outline-offset: 3px; }
+
 .login-card {
   display: grid;
   gap: 16px;
@@ -63,6 +90,8 @@
   color: var(--ink);
   text-align: left;
 }
+
+.login-card[hidden] { display: none; }
 
 .login-field {
   display: grid;
