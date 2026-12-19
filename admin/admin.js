@@ -435,9 +435,11 @@
           query: controls.querySelector("[data-filter-search]").value,
           scrollY: window.scrollY,
         };
-        sessionStorage.setItem(returnKey, JSON.stringify({ page, state }));
+        const itemId = new URL(detailLink.href).searchParams.get("id");
+        sessionStorage.setItem(returnKey, JSON.stringify({ page, state, itemId }));
       }
       const link = event.target.closest("a[href]");
+      if (page === "detail" && link && !link.matches("[data-back-button]")) sessionStorage.removeItem(returnKey);
       if (!link || reducedMotion || event.defaultPrevented || event.button !== 0
         || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         || link.target || link.origin !== window.location.origin
@@ -446,6 +448,87 @@
       event.preventDefault();
       document.body.classList.add("is-leaving");
       window.setTimeout(() => { window.location.href = link.href; }, 170);
+    });
+  }
+
+  function setupDetail() {
+    const card = document.querySelector("[data-detail-card]");
+    if (!card) return;
+    const requestedId = new URLSearchParams(window.location.search).get("id");
+    const returnState = sessionStorage.getItem(returnKey);
+    const savedReturn = returnState ? JSON.parse(returnState) : null;
+    const from = savedReturn?.itemId === requestedId ? savedReturn.page : new URLSearchParams(window.location.search).get("from");
+    const backButton = document.querySelector("[data-back-button]");
+    backButton.href = from === "history" ? "riwayat.html" : "dashboard.html";
+    const record = model.records.find((item) => item.id === requestedId);
+    if (!record) {
+      card.innerHTML = '<p class="empty-state">Aspirasi tidak ditemukan. Silakan kembali ke daftar.</p>';
+      document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
+      return;
+    }
+
+    const formatSize = (bytes) => bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    const attachments = record.attachments.length
+      ? `<ul class="attachment-list">${record.attachments.map((file, index) => `<li class="attachment-row">
+          <div class="attachment-copy"><strong>${escapeHtml(file.name)}</strong><span>${escapeHtml(file.type)} · ${formatSize(file.size)}</span></div>
+          <div class="attachment-actions">
+            <button class="button button-light" type="button" data-view-attachment="${index}">Lihat</button>
+            <a class="button button-primary" href="${file.url}" download="${escapeHtml(file.name)}">Unduh</a>
+          </div>
+        </li>`).join("")}</ul>`
+      : '<p class="empty-attachment">Tidak ada lampiran</p>';
+    card.innerHTML = `
+      <div class="detail-card-topline">
+        <span class="category-chip">${escapeHtml(record.category)}</span>${createUpvote(record)}
+      </div>
+      <h2>Isi Aspirasi</h2>
+      <p class="detail-copy">${escapeHtml(record.text)}</p>
+      <div class="detail-meta admin-detail-meta">
+        <div><h3>Pengirim</h3><p>Anonim</p></div>
+        <div><h3>Waktu dikirim</h3><p>${escapeHtml(formatDate(record.createdAt))}</p></div>
+        <div><h3>Status Progress</h3><p>${statusBadge(record.status)}</p></div>
+        <div><h3>Waktu diproses</h3><p data-processed-at>${escapeHtml(formatDate(record.processedAt))}</p></div>
+        <div><h3>Waktu tuntas</h3><p data-completed-at>${escapeHtml(formatDate(record.completedAt))}</p></div>
+      </div>
+      <section class="attachment-section" aria-labelledby="attachment-title">
+        <h2 id="attachment-title">Lampiran</h2>${attachments}
+      </section>`;
+    document.querySelector("[data-progress-copy]").textContent = record.followUpInfo || "Belum ada informasi tindak lanjut.";
+    document.querySelector("[data-current-status]").innerHTML = statusBadge(record.status);
+    document.querySelector("[data-status-toggle]").disabled = false;
+
+    const dialog = document.querySelector("[data-attachment-dialog]");
+    const preview = document.querySelector("[data-attachment-preview]");
+    const dialogTitle = document.querySelector("#attachment-dialog-title");
+    const closePreview = () => {
+      dialog.close();
+      preview.replaceChildren();
+    };
+    card.querySelectorAll("[data-view-attachment]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const file = record.attachments[Number(button.dataset.viewAttachment)];
+        dialogTitle.textContent = `Pratinjau: ${file.name}`;
+        preview.replaceChildren();
+        if (file.mimeType.startsWith("image/")) {
+          const image = document.createElement("img");
+          image.src = file.url;
+          image.alt = `Pratinjau lampiran ${file.name}`;
+          preview.append(image);
+        } else if (file.mimeType === "application/pdf") {
+          const frame = document.createElement("iframe");
+          frame.src = file.url;
+          frame.title = `Pratinjau PDF ${file.name}`;
+          preview.append(frame);
+        }
+        dialog.showModal();
+        document.querySelector("[data-close-attachment]").focus();
+      });
+    });
+    document.querySelector("[data-close-attachment]").addEventListener("click", closePreview);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) closePreview();
     });
   }
 
@@ -459,4 +542,5 @@
     setupFilters();
   }
   if (page === "history") setupFilters();
+  if (page === "detail") setupDetail();
 })();

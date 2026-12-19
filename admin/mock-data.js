@@ -78,7 +78,7 @@
       ? new Date(new Date(createdAt).getTime() + 86400000 * 1.2).toISOString()
       : null;
     const attachment = index % 9 === 0
-      ? { id: "gambar", name: "dokumentasi-area.jpg", type: "Gambar · JPG", mimeType: "image/svg+xml", size: 348160, url: imageUrl }
+      ? { id: "gambar", name: "dokumentasi-area.svg", type: "Gambar · SVG", mimeType: "image/svg+xml", size: 348160, url: imageUrl }
       : index % 9 === 1
         ? { id: "pdf", name: "bukti-pendukung.pdf", type: "Dokumen · PDF", mimeType: "application/pdf", size: 186368, url: pdfUrl }
         : null;
