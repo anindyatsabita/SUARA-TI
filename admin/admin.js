@@ -1,7 +1,10 @@
 (() => {
   const page = document.body.dataset.adminPage;
   const { categories, statuses } = window.SUARA_ADMIN_DATA;
-  const storageKey = "suara-ti-admin-data";
+  const savedSession = sessionStorage.getItem("suara-ti-admin-session");
+  const session = savedSession ? JSON.parse(savedSession) : null;
+  const adminName = session?.role === "admin" && session.name ? session.name : window.SUARA_ADMIN_DATA.adminName;
+  const storageKey = `suara-ti-admin-data-${encodeURIComponent(adminName.toLocaleLowerCase("id"))}`;
   const returnKey = "suara-ti-admin-return-state";
   const listStateKey = `suara-ti-admin-list-state-${page}`;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,21 +23,17 @@
 
   function loadModel() {
     const stored = localStorage.getItem(storageKey);
-    if (!stored) return clone(window.SUARA_ADMIN_DATA);
-    try {
-      const saved = JSON.parse(stored);
-      if (!Array.isArray(saved.records) || !Array.isArray(saved.updates)) {
-        throw new Error("Data admin tersimpan tidak valid.");
-      }
-      return saved;
-    } catch (error) {
-      localStorage.removeItem(storageKey);
-      return clone(window.SUARA_ADMIN_DATA);
+    if (!stored) {
+      const initial = clone(window.SUARA_ADMIN_DATA);
+      initial.adminName = adminName;
+      initial.updates.forEach((item) => { item.adminName = adminName; });
+      return initial;
     }
-  }
-
-  function saveModel() {
-    localStorage.setItem(storageKey, JSON.stringify(model));
+    const saved = JSON.parse(stored);
+    if (!Array.isArray(saved.records) || !Array.isArray(saved.updates)) {
+      throw new Error("Data admin tersimpan tidak valid.");
+    }
+    return saved;
   }
 
   function escapeHtml(value) {
@@ -114,7 +113,7 @@
       </div>
       <div class="history-progress">
         <span class="progress-label">Progress</span>${statusBadge(item.status)}
-        <a class="button button-light detail-link" data-detail-link href="detail.html?id=${encodeURIComponent(item.id)}">Lihat Detail</a>
+        <a class="button button-light detail-link" data-detail-link href="detail.html?id=${encodeURIComponent(item.id)}&amp;from=dashboard">Lihat Detail</a>
       </div>
     </article>`;
   }
@@ -198,7 +197,9 @@
       <span>${option.label}</span><span class="sort-check" aria-hidden="true">✓</span>
     </button>`).join("");
 
-    const sourceItems = page === "history" ? model.updates : model.records;
+    const sourceItems = page === "history"
+      ? model.updates.filter((item) => item.adminName === model.adminName)
+      : model.records;
     const selectedRows = (categoriesSelected, statusesSelected, query) => sourceItems.filter((item) =>
       (!categoriesSelected.length || categoriesSelected.includes(item.category))
       && (!statusesSelected.length || statusesSelected.includes(item.status))
@@ -241,8 +242,9 @@
       list.innerHTML = pageItems.map(createCard).join("");
       showReveals(list);
       const summary = document.querySelector("[data-history-summary]");
+      const itemName = page === "history" ? "pembaruan" : "aspirasi";
       summary.textContent = sorted.length
-        ? `Menampilkan ${start + 1}–${Math.min(start + pageItems.length, sorted.length)} dari ${sorted.length} aspirasi`
+        ? `Menampilkan ${start + 1}–${Math.min(start + pageItems.length, sorted.length)} dari ${sorted.length} ${itemName}`
         : page === "history" ? "Menampilkan 0 pembaruan" : "Menampilkan 0 aspirasi";
       const pagination = document.querySelector("[data-pagination]");
       pagination.hidden = sorted.length <= 10;
@@ -396,6 +398,7 @@
     const toggle = document.querySelector("[data-avatar-toggle]");
     const menu = document.querySelector("[data-avatar-menu]");
     if (!toggle || !menu) return;
+    document.querySelectorAll(".avatar-name").forEach((name) => { name.textContent = model.adminName; });
     toggle.addEventListener("click", () => {
       const open = toggle.getAttribute("aria-expanded") !== "true";
       menu.hidden = !open;
@@ -421,6 +424,7 @@
       const logoutButton = event.target.closest("[data-logout]");
       if (logoutButton) {
         localStorage.removeItem("suara-ti-admin-session");
+        sessionStorage.removeItem("suara-ti-admin-session");
         window.location.href = "../login.html";
         return;
       }
@@ -439,7 +443,7 @@
         sessionStorage.setItem(returnKey, JSON.stringify({ page, state, itemId }));
       }
       const link = event.target.closest("a[href]");
-      if (page === "detail" && link && !link.matches("[data-back-button]")) sessionStorage.removeItem(returnKey);
+      if (page === "detail" && link && !link.matches("[data-back-button], [download]")) sessionStorage.removeItem(returnKey);
       if (!link || reducedMotion || event.defaultPrevented || event.button !== 0
         || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         || link.target || link.origin !== window.location.origin
@@ -457,13 +461,15 @@
     const requestedId = new URLSearchParams(window.location.search).get("id");
     const returnState = sessionStorage.getItem(returnKey);
     const savedReturn = returnState ? JSON.parse(returnState) : null;
-    const from = savedReturn?.itemId === requestedId ? savedReturn.page : new URLSearchParams(window.location.search).get("from");
+    const requestedFrom = new URLSearchParams(window.location.search).get("from");
+    const from = requestedFrom || (savedReturn?.itemId === requestedId ? savedReturn.page : null);
     const backButton = document.querySelector("[data-back-button]");
     backButton.href = from === "history" ? "riwayat.html" : "dashboard.html";
     const record = model.records.find((item) => item.id === requestedId);
     if (!record) {
       card.innerHTML = '<p class="empty-state">Aspirasi tidak ditemukan. Silakan kembali ke daftar.</p>';
       document.querySelector("[data-progress-copy]").textContent = "Informasi progress tidak tersedia.";
+      document.querySelector(".status-editor").hidden = true;
       return;
     }
 
@@ -488,7 +494,7 @@
       <div class="detail-meta admin-detail-meta">
         <div><h3>Pengirim</h3><p>Anonim</p></div>
         <div><h3>Waktu dikirim</h3><p>${escapeHtml(formatDate(record.createdAt))}</p></div>
-        <div><h3>Status Progress</h3><p>${statusBadge(record.status)}</p></div>
+        <div><h3>Status Progress</h3><p data-detail-status>${statusBadge(record.status)}</p></div>
         <div><h3>Waktu diproses</h3><p data-processed-at>${escapeHtml(formatDate(record.processedAt))}</p></div>
         <div><h3>Waktu tuntas</h3><p data-completed-at>${escapeHtml(formatDate(record.completedAt))}</p></div>
       </div>
@@ -498,6 +504,8 @@
     document.querySelector("[data-progress-copy]").textContent = record.followUpInfo || "Belum ada informasi tindak lanjut.";
     document.querySelector("[data-current-status]").innerHTML = statusBadge(record.status);
     document.querySelector("[data-status-toggle]").disabled = false;
+    renderStatusHistory(record);
+    setupStatusEditor(record);
 
     const dialog = document.querySelector("[data-attachment-dialog]");
     const preview = document.querySelector("[data-attachment-preview]");
@@ -532,8 +540,213 @@
     });
   }
 
-  model = loadModel();
-  saveModel();
+  function renderStatusHistory(record) {
+    const history = document.querySelector("[data-status-history]");
+    const events = record.statusHistory?.length
+      ? record.statusHistory
+      : [{ status: record.status, info: record.followUpInfo, updatedAt: record.completedAt || record.processedAt || record.createdAt }];
+    history.innerHTML = events.map((event) => `<li>
+      <strong>${statusBadge(event.status)}</strong>
+      <p>${escapeHtml(event.info || "Informasi tindak lanjut belum tersedia.")}</p>
+      <time datetime="${escapeHtml(event.updatedAt)}">${escapeHtml(formatDate(event.updatedAt))}</time>
+    </li>`).join("");
+  }
+
+  function setupStatusEditor(record) {
+    const toggle = document.querySelector("[data-status-toggle]");
+    const options = document.querySelector("[data-status-options]");
+    const currentLabel = document.querySelector("[data-current-status]");
+    const followUpField = document.querySelector("[data-follow-up-field]");
+    const followUpInput = document.querySelector("#follow-up-info");
+    const followUpError = document.querySelector("#follow-up-error");
+    const characterCount = document.querySelector("#follow-up-count");
+    const saveButton = document.querySelector("[data-save-status]");
+    const confirmDialog = document.querySelector("[data-status-confirm]");
+    const toast = document.querySelector("[data-toast]");
+    let selectedStatus = record.status;
+    let toastTimer;
+    let closeOptionsTimer;
+    let hideFollowUpTimer;
+
+    options.innerHTML = Object.entries(statuses).map(([value, status]) => `<button class="status-option" type="button" role="option" data-status-value="${value}" aria-selected="${value === selectedStatus}">
+      <span class="status-badge status-${value}"><span aria-hidden="true">${status.icon}</span>${status.label}</span><span aria-hidden="true">✓</span>
+    </button>`).join("");
+
+    const closeOptions = (returnFocus = false) => {
+      window.clearTimeout(closeOptionsTimer);
+      options.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+      closeOptionsTimer = window.setTimeout(() => { options.hidden = true; }, reducedMotion ? 0 : 180);
+      if (returnFocus) toggle.focus();
+    };
+    const updateForm = (showError = false) => {
+      window.clearTimeout(hideFollowUpTimer);
+      const changed = selectedStatus !== record.status;
+      if (changed) {
+        followUpField.hidden = false;
+        requestAnimationFrame(() => followUpField.classList.add("is-visible"));
+        followUpInput.required = true;
+      } else {
+        followUpField.classList.remove("is-visible");
+        hideFollowUpTimer = window.setTimeout(() => { followUpField.hidden = true; }, reducedMotion ? 0 : 200);
+        followUpInput.required = false;
+        followUpInput.value = "";
+      }
+      const hasInfo = Boolean(followUpInput.value.trim());
+      characterCount.textContent = `${followUpInput.value.length} / 500`;
+      saveButton.disabled = !changed || !hasInfo;
+      followUpError.textContent = showError && changed && !hasInfo
+        ? "Informasi tindak lanjut wajib diisi sebelum pembaruan disimpan."
+        : "";
+      followUpInput.setAttribute("aria-invalid", String(showError && changed && !hasInfo));
+    };
+    const selectStatus = (value) => {
+      selectedStatus = value;
+      currentLabel.innerHTML = statusBadge(value);
+      options.querySelectorAll("[role=option]").forEach((option) => {
+        option.setAttribute("aria-selected", String(option.dataset.statusValue === value));
+      });
+      updateForm();
+      closeOptions(true);
+    };
+
+    toggle.addEventListener("click", () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      if (!open) {
+        closeOptions();
+        return;
+      }
+      window.clearTimeout(closeOptionsTimer);
+      options.hidden = false;
+      requestAnimationFrame(() => options.classList.add("is-open"));
+      toggle.setAttribute("aria-expanded", "true");
+      options.querySelector(`[data-status-value="${selectedStatus}"]`).focus();
+    });
+    options.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-status-value]");
+      if (option) selectStatus(option.dataset.statusValue);
+    });
+    options.addEventListener("keydown", (event) => {
+      const choices = [...options.querySelectorAll("[role=option]")];
+      const index = choices.indexOf(document.activeElement);
+      let nextIndex = index;
+      if (event.key === "ArrowDown") nextIndex = (index + 1) % choices.length;
+      else if (event.key === "ArrowUp") nextIndex = (index - 1 + choices.length) % choices.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = choices.length - 1;
+      else if (event.key === "Escape") { closeOptions(true); return; }
+      else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        choices[index]?.click();
+        return;
+      } else return;
+      event.preventDefault();
+      choices[nextIndex].focus();
+    });
+    followUpInput.addEventListener("input", () => updateForm());
+    followUpInput.addEventListener("blur", () => updateForm(true));
+    saveButton.addEventListener("click", () => {
+      if (saveButton.disabled) {
+        updateForm(true);
+        return;
+      }
+      document.querySelector("#status-confirm-copy").textContent =
+        `Status akan diperbarui menjadi “${statuses[selectedStatus].label}”. Pastikan informasi tindak lanjut sudah benar.`;
+      confirmDialog.showModal();
+      document.querySelector("[data-confirm-status]").focus();
+    });
+    document.querySelector("[data-cancel-status]").addEventListener("click", () => {
+      confirmDialog.close();
+      saveButton.focus();
+    });
+    document.querySelector("[data-confirm-status]").addEventListener("click", () => {
+      const info = followUpInput.value.trim();
+      if (selectedStatus === record.status || !info) {
+        confirmDialog.close();
+        updateForm(true);
+        return;
+      }
+      const now = new Date().toISOString();
+      const currentHistory = record.statusHistory?.length
+        ? record.statusHistory
+        : [{
+          status: record.status,
+          info: record.followUpInfo,
+          updatedAt: record.completedAt || record.processedAt || record.createdAt,
+        }];
+      const nextRecord = {
+        ...record,
+        status: selectedStatus,
+        followUpInfo: info,
+        updatedAt: now,
+        processedAt: record.processedAt || (selectedStatus !== "pending" ? now : null),
+        completedAt: selectedStatus === "complete" ? now : record.completedAt,
+      };
+      const update = {
+        id: `upd-${Date.now()}`,
+        recordId: record.id,
+        category: record.category,
+        text: record.text,
+        info,
+        status: selectedStatus,
+        updatedAt: now,
+        adminName: model.adminName,
+        upvotes: record.upvotes,
+      };
+      nextRecord.statusHistory = [
+        ...currentHistory,
+        { status: selectedStatus, info, updatedAt: now, adminName: model.adminName },
+      ];
+      const nextModel = {
+        ...model,
+        records: model.records.map((item) => item.id === record.id ? nextRecord : item),
+        updates: [update, ...model.updates],
+      };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextModel));
+      } catch {
+        confirmDialog.close();
+        window.clearTimeout(toastTimer);
+        toast.classList.add("is-error");
+        toast.textContent = "Pembaruan tidak dapat disimpan di penyimpanan browser. Silakan coba lagi.";
+        toast.hidden = false;
+        toastTimer = window.setTimeout(() => { toast.hidden = true; }, 4500);
+        return;
+      }
+      Object.assign(record, nextRecord);
+      model = nextModel;
+      currentLabel.innerHTML = statusBadge(record.status);
+      document.querySelector("[data-detail-status]").innerHTML = statusBadge(record.status);
+      document.querySelector("[data-detail-card] [data-processed-at]").textContent = formatDate(record.processedAt);
+      document.querySelector("[data-detail-card] [data-completed-at]").textContent = formatDate(record.completedAt);
+      document.querySelector("[data-progress-copy]").textContent = info;
+      renderStatusHistory(record);
+      confirmDialog.close();
+      selectedStatus = record.status;
+      followUpInput.value = "";
+      followUpError.textContent = "";
+      updateForm();
+      toast.classList.remove("is-error");
+      toast.textContent = "Pembaruan status berhasil disimpan.";
+      toast.hidden = false;
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3500);
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".status-select-anchor") && !options.hidden) closeOptions();
+    });
+    updateForm();
+  }
+
+  try {
+    model = loadModel();
+  } catch (error) {
+    const toast = document.querySelector("[data-toast]");
+    toast.classList.add("is-error");
+    toast.textContent = error.message || "Data admin tidak dapat dimuat.";
+    toast.hidden = false;
+    throw error;
+  }
   setupHeader();
   setupNavigation();
   showReveals();
