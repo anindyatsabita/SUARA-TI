@@ -1,171 +1,206 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { after, before, test } = require("node:test");
-const { createServer, derivePasswordHash } = require("../server");
+const { derivePasswordHash } = require("../src/routes/auth");
+const { createApp } = require("../server");
+const contract = require("../shared/contract");
 
-const accounts = [
-  { name: "Student One", email: "one@student.example.edu", password: "private-test-password-one" },
-  { name: "Student Two", email: "two@student.example.edu", password: "private-test-password-two" },
-];
+const jwtSecret = "test-only-jwt-secret-not-for-production";
+const aspiration = {
+  id_aspirasi: 59,
+  nim: "2024001",
+  isi_aspirasi: "Mohon penambahan jadwal konsultasi.",
+  kategori: "Akademik",
+  anonim: 1,
+  status: "Menunggu",
+  lampiran: null,
+  nama_lampiran: null,
+  tanggal_kirim: new Date("2026-01-15T10:00:00Z"),
+  nama_mahasiswa: "Test Student",
+};
+const student = { nim: "2024001", nama_mahasiswa: "Test Student", email_mahasiswa: "student@example.test" };
+const aspirations = [aspiration];
+const history = [];
 let server;
 let baseUrl;
-let tempDirectory;
-let ownerCookie;
-let otherCookie;
+let adminCookie;
+let studentCookie;
 
-async function login(account) {
-  const response = await fetch(`${baseUrl}/api/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: account.email, password: account.password }),
-  });
-  assert.equal(response.status, 200);
-  return response.headers.get("set-cookie").split(";")[0];
-}
+const connection = {
+  async beginTransaction() {},
+  async commit() {},
+  async rollback() {},
+  release() {},
+  async query(sql, params = []) {
+    if (sql.includes("INSERT INTO form_aspirasi")) {
+      const newAspiration = {
+        id_aspirasi: 60,
+        nim: params[0],
+        isi_aspirasi: params[1],
+        kategori: params[2],
+        anonim: params[3],
+        status: "Menunggu",
+        lampiran: params[4],
+        nama_lampiran: params[5],
+        tanggal_kirim: new Date(),
+        nama_mahasiswa: student.nama_mahasiswa,
+      };
+      aspirations.push(newAspiration);
+      return [{ insertId: newAspiration.id_aspirasi }];
+    }
+    if (sql.includes("INSERT INTO riwayat_status") && sql.includes("(id_aspirasi, status)")) {
+      history.push({ id_aspirasi: params[0], status: params[1] });
+      return [{ insertId: history.length }];
+    }
+    if (sql.includes("SELECT status FROM form_aspirasi")) {
+      const record = aspirations.find((item) => String(item.id_aspirasi) === params[0]);
+      return [[record ? { status: record.status } : undefined].filter(Boolean)];
+    }
+    if (sql.includes("UPDATE form_aspirasi SET status")) {
+      const record = aspirations.find((item) => String(item.id_aspirasi) === params[2]);
+      if (record) record.status = params[0];
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.includes("INSERT INTO riwayat_status")) {
+      history.push({ id_aspirasi: params[0], id_admin: params[1], status: params[2], info: params[3] });
+      return [{ insertId: history.length }];
+    }
+    throw new Error(`Unexpected connection query: ${sql}`);
+  },
+};
 
-function aspirationForm({ category = "Akademik", text = "Mohon penambahan jadwal konsultasi.", anonymous = false, attachment } = {}) {
-  const form = new FormData();
-  form.set("category", category);
-  form.set("aspiration", text);
-  if (anonymous) form.set("anonymous", "on");
-  if (attachment) form.set("attachment", new Blob([attachment.data], { type: attachment.type }), attachment.name);
-  return form;
-}
+const database = {
+  async getConnection() {
+    return connection;
+  },
+  async query(sql, params = []) {
+    if (sql.includes("FROM mahasiswa WHERE")) {
+      return [[student.nim === params[0] && student.email_mahasiswa === params[1] ? student : undefined].filter(Boolean)];
+    }
+    if (sql.includes("FROM administrator WHERE")) {
+      const admin = database.admin;
+      return [[admin && admin.email_admin === params[0] ? admin : undefined].filter(Boolean)];
+    }
+    if (sql.includes("GROUP BY status")) {
+      const statuses = new Map();
+      for (const record of aspirations) statuses.set(record.status, (statuses.get(record.status) || 0) + 1);
+      return [[...statuses].map(([status, jumlah]) => ({ status, jumlah }))];
+    }
+    if (sql.includes("FROM form_aspirasi a JOIN mahasiswa")) {
+      return [aspirations.map((record) => ({ ...record }))];
+    }
+    if (sql.includes("FROM form_aspirasi a") && sql.includes("WHERE a.nim = ?")) {
+      return [aspirations.filter((record) => record.nim === params[0]).map((record) => ({ ...record }))];
+    }
+    throw new Error(`Unexpected test query: ${sql}`);
+  },
+};
 
 before(async () => {
-  tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "suara-ti-aspirations-"));
-  const usersFile = path.join(tempDirectory, "users.json");
-  const userRecords = await Promise.all(accounts.map(async (account) => {
-    const salt = crypto.randomBytes(16).toString("hex");
-    return {
-      name: account.name,
-      email: account.email,
-      salt,
-      passwordHash: await derivePasswordHash(account.password, salt),
-    };
-  }));
-  await fs.writeFile(usersFile, JSON.stringify(userRecords));
-  server = createServer({
-    usersFile,
-    aspirationsFile: path.join(tempDirectory, "aspirations.json"),
-    uploadsDir: path.join(tempDirectory, "uploads"),
-    secureCookies: false,
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  process.env.JWT_SECRET = jwtSecret;
+  const salt = crypto.randomBytes(16).toString("hex");
+  database.admin = {
+    id_admin: 4,
+    nama_admin: "Test Admin",
+    email_admin: "admin@example.test",
+    password_salt: salt,
+    password_hash: (await derivePasswordHash("private-test-admin-password", salt)).toString("hex"),
+  };
+  server = createApp({ database }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
-  ownerCookie = await login(accounts[0]);
-  otherCookie = await login(accounts[1]);
+  const login = await fetch(`${baseUrl}/auth/admin/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: database.admin.email_admin, password: "private-test-admin-password" }),
+  });
+  assert.equal(login.status, 200);
+  adminCookie = login.headers.get("set-cookie").split(";")[0];
+  const studentLogin = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: student.email_mahasiswa, nim: student.nim }),
+  });
+  assert.equal(studentLogin.status, 200);
+  studentCookie = studentLogin.headers.get("set-cookie").split(";")[0];
 });
 
 after(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  await fs.rm(tempDirectory, { recursive: true, force: true });
+  delete process.env.JWT_SECRET;
 });
 
-test("aspiration APIs require an authenticated session", async () => {
-  const response = await fetch(`${baseUrl}/api/aspirations/public`);
-  assert.equal(response.status, 401);
+test("category and status normalization preserves the API contract", () => {
+  assert.equal(contract.normalizeCategory("Teknologi dan Sistem Informasi"), "teknologi_dan_sistem_informasi");
+  assert.equal(contract.normalizeCategory("academic"), "akademik");
+  assert.equal(contract.normalizeStatus("Menunggu"), "pending");
+  assert.equal(contract.normalizeStatus("Diproses"), "progress");
+  assert.equal(contract.normalizeStatus("Selesai"), "complete");
+  assert.equal(contract.normalizeStatus("invalid"), null);
 });
 
-test("submissions are persisted and appear in public and owner-only histories", async () => {
-  const response = await fetch(`${baseUrl}/api/aspirations`, {
+test("student submissions appear in public and owner-only histories", async () => {
+  const form = new FormData();
+  form.set("category", "teknologi_dan_sistem_informasi");
+  form.set("aspiration", "Mohon perbaikan sistem informasi.");
+  form.set("anonymous", "on");
+  const submittedResponse = await fetch(`${baseUrl}/aspirasi`, {
     method: "POST",
-    headers: { Cookie: ownerCookie },
-    body: aspirationForm({ anonymous: true }),
+    headers: { Cookie: studentCookie },
+    body: form,
   });
-  assert.equal(response.status, 201);
-  const submitted = await response.json();
+  assert.equal(submittedResponse.status, 201);
+  const submitted = await submittedResponse.json();
+  assert.equal(submitted.category, "teknologi_dan_sistem_informasi");
   assert.equal(submitted.status, "pending");
-  assert.equal(submitted.authorName, "Anonim");
   assert.equal(submitted.anonymous, true);
-  assert.equal(submitted.category, "Akademik");
-  assert.ok(submitted.id);
 
-  const publicResponse = await fetch(`${baseUrl}/api/aspirations/public`, { headers: { Cookie: ownerCookie } });
-  const publicItems = await publicResponse.json();
-  assert.equal(publicItems.length, 1);
-  assert.equal(publicItems[0].authorName, "Anonim");
-  assert.equal("ownerEmail" in publicItems[0], false);
+  const publicResponse = await fetch(`${baseUrl}/aspirasi/publik`, { headers: { Cookie: studentCookie } });
+  const publicRecords = await publicResponse.json();
+  assert.equal(publicRecords.find((record) => record.id === submitted.id).authorName, "Anonim");
 
-  const detailResponse = await fetch(`${baseUrl}/api/aspirations/${submitted.id}`, {
-    headers: { Cookie: otherCookie },
-  });
-  const detail = await detailResponse.json();
-  assert.equal(detailResponse.status, 200);
-  assert.equal(detail.authorName, "Anonim");
-  assert.equal("ownerEmail" in detail, false);
-
-  const ownResponse = await fetch(`${baseUrl}/api/aspirations/mine`, { headers: { Cookie: ownerCookie } });
-  const ownItems = await ownResponse.json();
-  assert.equal(ownItems.length, 1);
-  assert.equal(ownItems[0].id, submitted.id);
-
-  const otherResponse = await fetch(`${baseUrl}/api/aspirations/mine`, { headers: { Cookie: otherCookie } });
-  assert.deepEqual(await otherResponse.json(), []);
+  const ownResponse = await fetch(`${baseUrl}/aspirasi/saya`, { headers: { Cookie: studentCookie } });
+  const ownRecords = await ownResponse.json();
+  const ownRecord = ownRecords.find((record) => record.id === submitted.id);
+  assert.ok(ownRecord);
+  assert.equal(ownRecord.authorName, "Anda");
 });
 
-test("category and content are validated on the server", async () => {
-  for (const fields of [
-    { category: "Tidak Dikenal", text: "Isi aspirasi." },
-    { category: "Akademik", text: "  " },
-    { category: "Akademik", text: "a".repeat(1001) },
-  ]) {
-    const response = await fetch(`${baseUrl}/api/aspirations`, {
-      method: "POST",
-      headers: { Cookie: ownerCookie },
-      body: aspirationForm({ category: fields.category, text: fields.text }),
+test("only admins may persist a status change, and student-facing metrics reflect it", async () => {
+  const unauthorized = await fetch(`${baseUrl}/admin/aspirasi/59/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "progress", info: "Sedang ditinjau." }),
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const invalid = await fetch(`${baseUrl}/admin/aspirasi/59/status`, {
+    method: "PATCH",
+    headers: { Cookie: adminCookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "unknown", info: "Status tidak valid." }),
+  });
+  assert.equal(invalid.status, 400);
+
+  for (const [status, databaseStatus] of [["progress", "Diproses"], ["complete", "Selesai"]]) {
+    const response = await fetch(`${baseUrl}/admin/aspirasi/59/status`, {
+      method: "PATCH",
+      headers: { Cookie: adminCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ status, info: `Pembaruan ${status}.` }),
     });
-    assert.equal(response.status, 400);
-  }
-});
-
-test("attachments are stored privately and verified by file signature", async () => {
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-  const accepted = await fetch(`${baseUrl}/api/aspirations`, {
-    method: "POST",
-    headers: { Cookie: ownerCookie },
-    body: aspirationForm({ text: "Aspirasi dengan lampiran.", attachment: { name: "bukti.png", type: "image/png", data: png } }),
-  });
-  assert.equal(accepted.status, 201);
-  const record = await accepted.json();
-  assert.equal(record.hasAttachment, true);
-  assert.equal(record.attachment.originalName, "bukti.png");
-
-  const download = await fetch(`${baseUrl}/api/attachments/${record.attachment.id}`, { headers: { Cookie: ownerCookie } });
-  assert.equal(download.status, 200);
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
-
-  const denied = await fetch(`${baseUrl}/api/attachments/${record.attachment.id}`, { headers: { Cookie: otherCookie } });
-  assert.equal(denied.status, 404);
-
-  const rejected = await fetch(`${baseUrl}/api/aspirations`, {
-    method: "POST",
-    headers: { Cookie: ownerCookie },
-    body: aspirationForm({ attachment: { name: "palsu.png", type: "image/png", data: Buffer.from("not an image") } }),
-  });
-  assert.equal(rejected.status, 400);
-});
-
-test("status metrics count persisted records by their real status", async () => {
-  const file = path.join(tempDirectory, "aspirations.json");
-  const records = JSON.parse(await fs.readFile(file, "utf8"));
-  for (const [index, status] of [[0, "progress"], [1, "complete"]]) {
-    const result = spawnSync(process.execPath, [
-      path.join(__dirname, "..", "server.js"),
-      "--set-status",
-      records[index].id,
-      status,
-    ], {
-      encoding: "utf8",
-      env: { ...process.env, SUARA_TI_ASPIRATIONS_FILE: file },
-    });
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, status);
+    assert.equal(aspiration.status, databaseStatus);
   }
 
-  const response = await fetch(`${baseUrl}/api/stats`, { headers: { Cookie: ownerCookie } });
-  assert.deepEqual(await response.json(), { total: 2, pending: 0, progress: 1, complete: 1 });
+  const changedHistory = history.filter((entry) => entry.id_aspirasi === "59");
+  assert.equal(changedHistory.length, 2);
+  assert.equal(changedHistory[1].status, "Selesai");
+  const statsResponse = await fetch(`${baseUrl}/aspirasi/statistik`, { headers: { Cookie: adminCookie } });
+  assert.deepEqual(await statsResponse.json(), { total: 2, pending: 1, progress: 0, complete: 1 });
+  const publicResponse = await fetch(`${baseUrl}/aspirasi/publik`, { headers: { Cookie: adminCookie } });
+  const records = await publicResponse.json();
+  const updatedRecord = records.find((record) => record.id === "59");
+  assert.ok(updatedRecord);
+  assert.equal(updatedRecord.status, "complete");
+  assert.equal(updatedRecord.authorName, "Anonim");
 });

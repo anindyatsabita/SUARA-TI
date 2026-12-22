@@ -1,8 +1,20 @@
 const jwt = require('jsonwebtoken');
 
+function getSessionToken(request) {
+  const authorization = request.headers.authorization || '';
+  const [type, token] = authorization.split(' ');
+  if (type === 'Bearer' && token) return token;
+
+  return request.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('suara_ti_session='))
+    ?.slice('suara_ti_session='.length);
+}
+
 function verifyToken(req, res, next) {
-  const [type, token] = (req.headers.authorization || '').split(' ');
-  if (type !== 'Bearer' || !token) {
+  const token = getSessionToken(req);
+  if (!token) {
     return res.status(401).json({ error: 'Token tidak ada' });
   }
   try {
@@ -18,4 +30,4 @@ const requireRole = (role) => (req, res, next) =>
     ? next()
     : res.status(403).json({ error: 'Akses ditolak' });
 
-module.exports = { verifyToken, requireRole };
+module.exports = { getSessionToken, verifyToken, requireRole };
