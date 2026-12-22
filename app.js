@@ -1,18 +1,9 @@
-const categories = [
-  "Akademik",
-  "Fasilitas",
-  "Bullying dan Kekerasan",
-  "Administrasi",
-  "Keuangan dan Beasiswa",
-  "Teknologi dan Sistem Informasi",
-  "Lainnya",
-];
+const { categories, statuses } = window.SuaraTiContract;
+const { api } = window.SuaraTiContract;
 
-const statuses = {
-  complete: { label: "Sudah Tuntas", icon: "✓" },
-  progress: { label: "Sedang Diproses", icon: "◷" },
-  pending: { label: "Belum Diproses", icon: "!" },
-};
+function categoryLabel(value) {
+  return categories.find((category) => category.value === value)?.label || value;
+}
 
 const page = document.body.dataset.page;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -80,18 +71,18 @@ function createUpvoteButton(item) {
 
 function createHistoryCard(item, index) {
   const excerpt = item.text.length > 205 ? `${item.text.slice(0, 205).trimEnd()}…` : item.text;
-  const authorName = page === "home" ? "Anonim" : "Anda";
+  const authorName = item.authorName || (page === "home" ? "Anonim" : "Anda");
   const date = formatRecordDate(item);
   const attachment = item.hasAttachment
     ? `<span class="history-attachment">${page === "history" && item.attachment
-      ? `<a href="/api/attachments/${encodeURIComponent(item.attachment.id)}">${escapeHtml(item.attachment.originalName)}</a>`
+      ? `<a href="/aspirasi/${encodeURIComponent(item.id)}/lampiran">${escapeHtml(item.attachment.originalName)}</a>`
       : "Lampiran tersedia"}</span>`
     : "";
   return `
     <article class="history-card panel-card reveal" style="--reveal-delay:${Math.min(index, 6) * 55}ms">
       <div class="history-copy">
         <div class="history-card-topline">
-          <span class="category-chip">${escapeHtml(item.category)}</span>
+          <span class="category-chip">${escapeHtml(categoryLabel(item.category))}</span>
           ${createUpvoteButton(item)}
         </div>
         <p>${escapeHtml(excerpt)}</p>
@@ -152,9 +143,9 @@ function buildFilterOptions(container) {
     <fieldset class="filter-group">
       <legend>Kategori</legend>
       ${categories.map((category, index) => `<label class="filter-option">
-        <input type="checkbox" data-category-option value="${escapeHtml(category)}" id="filter-category-${index}">
+        <input type="checkbox" data-category-option value="${escapeHtml(category.value)}" id="filter-category-${index}">
         <span class="custom-checkbox" aria-hidden="true"></span>
-        <span>${escapeHtml(category)}</span>
+        <span>${escapeHtml(category.label)}</span>
       </label>`).join("")}
     </fieldset>
     <fieldset class="filter-group">
@@ -367,7 +358,7 @@ function setupFilters() {
   });
 
   render();
-  fetch(page === "history" ? "/api/aspirations/mine" : "/api/aspirations/public")
+  fetch(page === "history" ? api.myAspirations : api.publicAspirations, { credentials: "same-origin" })
     .then(async (response) => {
       const result = await readJsonResponse(response, "Riwayat aspirasi tidak dapat dimuat.");
       if (!Array.isArray(result)) throw new Error("Data riwayat aspirasi tidak valid.");
@@ -425,7 +416,7 @@ function setupCountUp() {
     };
     requestAnimationFrame(tick);
   };
-  fetch("/api/stats")
+  fetch(api.aspirationStats, { credentials: "same-origin" })
     .then(async (response) => {
       const counts = await readJsonResponse(response, "Statistik tidak dapat dimuat.");
       counters.forEach((element) => {
@@ -540,12 +531,13 @@ function setupForm() {
     const submitButton = event.currentTarget;
     submitButton.disabled = true;
     try {
-      const response = await fetch("/api/aspirations", {
+      const response = await fetch(api.aspirations, {
         method: "POST",
+        credentials: "same-origin",
         body: new FormData(form),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Aspirasi tidak dapat dikirim.");
+      if (!response.ok) throw new Error(result.error || result.message || "Aspirasi tidak dapat dikirim.");
       dialog.close();
       window.location.replace("/index.html?submitted=1");
     } catch (error) {
@@ -576,12 +568,12 @@ async function setupDetail() {
     return;
   }
   try {
-    const response = await fetch(`/api/aspirations/${encodeURIComponent(requestedId)}`);
+    const response = await fetch(`${api.aspirations}/${encodeURIComponent(requestedId)}`, { credentials: "same-origin" });
     const item = await readJsonResponse(response, "Aspirasi tidak dapat dimuat.");
     records = [item];
     card.innerHTML = `
       <div class="detail-card-topline">
-        <span class="category-chip">${escapeHtml(item.category)}</span>
+        <span class="category-chip">${escapeHtml(categoryLabel(item.category))}</span>
         ${createUpvoteButton(item)}
       </div>
       <h2>Isi Aspirasi</h2>
@@ -622,7 +614,7 @@ function setupButtonsAndNavigation() {
     const logoutButton = event.target.closest("[data-logout]");
     if (logoutButton) {
       logoutButton.disabled = true;
-      fetch("/api/logout", { method: "POST" })
+      fetch(api.logout, { method: "POST", credentials: "same-origin" })
         .then((response) => {
           if (!response.ok) throw new Error("Logout gagal.");
           window.location.replace("/login.html");

@@ -13,14 +13,26 @@ Nama Fitur: Pengiriman Aspirasi Mahasiswa
 Deskripsi:
 Sistem menyediakan fitur bagi mahasiswa untuk mengirimkan aspirasi dengan memilih kategori masalah, mengisi isi aspirasi, melampirkan foto atau file pendukung secara opsional, serta memilih visibilitas identitas (anonim atau tidak). Sebelum aspirasi disimpan, sistem akan melakukan validasi kelengkapan formulir. Jika aspirasi berhasil melewati pemeriksaan, sistem akan menyimpan data lokal dan menghasilkan ID unik yang dapat digunakan untuk melacak status aspirasi.
 
-## Antarmuka Admin
+## Menjalankan aplikasi lokal
 
-Halaman admin berada di `admin/`. Untuk mencoba antarmukanya tanpa backend, jalankan server file statis dari root repositori:
+Frontend, API, autentikasi, dan dashboard admin dilayani oleh Express pada origin yang sama. Data aspirasi, status, dan riwayatnya disimpan di MySQL.
 
-```powershell
-py -m http.server 8000
-```
+1. Gunakan Node.js 20 atau lebih baru dan MySQL. Dari root repositori, jalankan `npm ci`.
+2. Buat database dan tabel dengan menjalankan `schema.sql` pada MySQL. Untuk instalasi yang sudah memiliki tabel lama, tambahkan kolom yang dipakai integrasi ini sebelum menjalankan server:
 
-Buka `http://localhost:8000/admin/dashboard.html`. Tidak ada aspirasi, lampiran, atau riwayat pembaruan dummy. Tanpa integrasi API, Dashboard dan Riwayat menampilkan state kosong. Login admin memerlukan endpoint backend `/auth/admin/login`.
+   ```sql
+   ALTER TABLE administrator
+     ADD COLUMN password_salt CHAR(32) NULL,
+     ADD COLUMN password_hash CHAR(128) NULL;
+   ALTER TABLE form_aspirasi ADD COLUMN nama_lampiran VARCHAR(180) NULL;
+   ALTER TABLE riwayat_status
+     ADD COLUMN informasi_tindak_lanjut VARCHAR(500) NULL;
+   ```
 
-Sebelum menghubungkan data nyata, backend perlu menyediakan kontrak field dan status yang konsisten dengan UI, menyimpan informasi tindak lanjut per pembaruan, serta memastikan API admin tidak mengirim identitas pengirim ke browser. Antarmuka admin sengaja hanya menampilkan pengirim sebagai anonim. Endpoint admin yang tersedia saat ini memeriksa email saja; autentikasi dan otorisasi server harus diperkuat sebelum digunakan untuk data nyata. Endpoint login mahasiswa yang digunakan UI juga belum sesuai dengan route dan field yang dipasang server.
+   Lewati `ALTER TABLE` untuk kolom yang sudah ada.
+3. Siapkan variabel lingkungan `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, dan `JWT_SECRET` (gunakan nilai rahasia yang berbeda untuk lingkungan nyata). Jangan commit file `.env` atau kredensial.
+4. Jalankan `npm start`, lalu buka `http://localhost:3000/login.html`. `npm run dev` menjalankan server dalam mode pengembangan jika `nodemon` tersedia.
+
+`schema.sql` menyediakan satu mahasiswa uji (`test@student.ac.id`, NIM `2024001`). Login mahasiswa mencocokkan email dan NIM yang terdaftar. Baris admin uji menggunakan `admin@kampus.ac.id`; atur password admin secara lokal dan interaktif melalui `node scripts/set-admin-password.js`. Password tidak ditampilkan saat diketik dan tidak disimpan dalam source code. Aspirasi yang dikirim akan muncul di riwayat publik dan riwayat pemiliknya; status `pending`, `progress`, dan `complete` disimpan sebagai `Menunggu`, `Diproses`, dan `Selesai` di database.
+
+Halaman admin hanya dapat dibuka dengan sesi admin. Perubahan status dan informasi tindak lanjut dicatat di database dalam satu transaksi. Lampiran (JPG, PNG, atau PDF, maksimal 5 MB) disimpan di folder lokal `uploads/`, dan hanya dapat diunduh oleh pemilik aspirasi atau admin. Jalankan server dengan `npm run dev` (watch mode) atau `npm start`, dan jalankan pengujian dengan `npm test`.

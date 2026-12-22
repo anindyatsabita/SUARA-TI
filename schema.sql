@@ -16,7 +16,9 @@ CREATE TABLE pihak_kampus (
 CREATE TABLE administrator (
   id_admin INT AUTO_INCREMENT PRIMARY KEY,
   nama_admin VARCHAR(100) NOT NULL,
-  email_admin VARCHAR(100) NOT NULL UNIQUE
+  email_admin VARCHAR(100) NOT NULL UNIQUE,
+  password_salt CHAR(32) NULL,
+  password_hash CHAR(128) NULL
 );
 
 CREATE TABLE form_aspirasi (
@@ -29,6 +31,7 @@ CREATE TABLE form_aspirasi (
   anonim TINYINT(1) NOT NULL DEFAULT 0,
   status VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
   lampiran VARCHAR(255) NULL,
+  nama_lampiran VARCHAR(180) NULL,
   tanggal_kirim DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (nim) REFERENCES mahasiswa(nim),
   FOREIGN KEY (id_unit) REFERENCES pihak_kampus(id_unit),
@@ -40,12 +43,13 @@ CREATE TABLE riwayat_status (
   id_aspirasi INT NOT NULL,
   id_admin INT NULL,
   status VARCHAR(20) NOT NULL,
+  informasi_tindak_lanjut VARCHAR(500) NULL,
   tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
 );
 
--- test data
+-- Test data only. Configure the admin password with scripts/set-admin-password.js.
 INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
 INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');
 INSERT INTO pihak_kampus (nama_unit, email_unit) VALUES ('Bagian Akademik', 'akademik@kampus.ac.id');
