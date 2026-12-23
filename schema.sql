@@ -57,6 +57,5 @@ CREATE TABLE login_attempts (
 );
 
 -- Test data only. Configure the admin password with scripts/set-admin-password.js.
-INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
 INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');
 INSERT INTO pihak_kampus (nama_unit, email_unit) VALUES ('Bagian Akademik', 'akademik@kampus.ac.id');
