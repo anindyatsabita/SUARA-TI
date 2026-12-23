@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const { after, before, test } = require("node:test");
 const { derivePasswordHash } = require("../src/routes/auth");
 const { createApp } = require("../server");
@@ -13,18 +16,20 @@ const aspiration = {
   kategori: "Akademik",
   anonim: 1,
   status: "Menunggu",
-  lampiran: null,
-  nama_lampiran: null,
+  lampiran: "private.png",
+  nama_lampiran: "student-name-and-id.png",
   tanggal_kirim: new Date("2026-01-15T10:00:00Z"),
   nama_mahasiswa: "Test Student",
 };
 const student = { nim: "2024001", nama_mahasiswa: "Test Student", email_mahasiswa: "student@example.test" };
 const aspirations = [aspiration];
 const history = [];
+const loginAttempts = new Map();
 let server;
 let baseUrl;
 let adminCookie;
 let studentCookie;
+let uploadsDir;
 
 const connection = {
   async beginTransaction() {},
@@ -32,6 +37,26 @@ const connection = {
   async rollback() {},
   release() {},
   async query(sql, params = []) {
+    if (sql.includes("INSERT IGNORE INTO login_attempts")) {
+      if (!loginAttempts.has(params[0])) loginAttempts.set(params[0], { failed_attempts: 0, locked_until: 0 });
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.includes("SELECT failed_attempts")) {
+      const state = loginAttempts.get(params[0]);
+      return [[{
+        failed_attempts: state.failed_attempts,
+        lock_expired: Boolean(state.locked_until && state.locked_until <= Date.now()),
+        is_locked: state.locked_until > Date.now(),
+        retry_after: Math.max(0, Math.ceil((state.locked_until - Date.now()) / 1000)),
+      }]];
+    }
+    if (sql.includes("UPDATE login_attempts")) {
+      loginAttempts.set(params[2], {
+        failed_attempts: params[0],
+        locked_until: params[1] ? Date.now() + 15 * 60 * 1000 : 0,
+      });
+      return [{ affectedRows: 1 }];
+    }
     if (sql.includes("INSERT INTO form_aspirasi")) {
       const newAspiration = {
         id_aspirasi: 60,
@@ -74,6 +99,16 @@ const database = {
     return connection;
   },
   async query(sql, params = []) {
+    if (sql.includes("SELECT GREATEST") && sql.includes("login_attempts")) {
+      const state = loginAttempts.get(params[0]);
+      return [state?.locked_until > Date.now()
+        ? [{ retry_after: Math.ceil((state.locked_until - Date.now()) / 1000) }]
+        : []];
+    }
+    if (sql.includes("DELETE FROM login_attempts")) {
+      loginAttempts.delete(params[0]);
+      return [{ affectedRows: 1 }];
+    }
     if (sql.includes("FROM mahasiswa WHERE")) {
       return [[student.nim === params[0] && student.email_mahasiswa === params[1] ? student : undefined].filter(Boolean)];
     }
@@ -89,8 +124,15 @@ const database = {
     if (sql.includes("FROM form_aspirasi a JOIN mahasiswa")) {
       return [aspirations.map((record) => ({ ...record }))];
     }
+    if (sql.includes("FROM riwayat_status")) {
+      return [[]];
+    }
     if (sql.includes("FROM form_aspirasi a") && sql.includes("WHERE a.nim = ?")) {
       return [aspirations.filter((record) => record.nim === params[0]).map((record) => ({ ...record }))];
+    }
+    if (sql.includes("SELECT nim, lampiran, nama_lampiran FROM form_aspirasi")) {
+      const record = aspirations.find((item) => String(item.id_aspirasi) === params[0]);
+      return [[record ? { nim: record.nim, lampiran: record.lampiran, nama_lampiran: record.nama_lampiran, anonim: record.anonim, id_aspirasi: record.id_aspirasi } : undefined].filter(Boolean)];
     }
     throw new Error(`Unexpected test query: ${sql}`);
   },
@@ -98,6 +140,8 @@ const database = {
 
 before(async () => {
   process.env.JWT_SECRET = jwtSecret;
+  uploadsDir = await fs.mkdtemp(path.join(os.tmpdir(), "suara-ti-upload-test-"));
+  await fs.writeFile(path.join(uploadsDir, "private.png"), Buffer.from("private attachment"));
   const salt = crypto.randomBytes(16).toString("hex");
   database.admin = {
     id_admin: 4,
@@ -106,7 +150,7 @@ before(async () => {
     password_salt: salt,
     password_hash: (await derivePasswordHash("private-test-admin-password", salt)).toString("hex"),
   };
-  server = createApp({ database }).listen(0, "127.0.0.1");
+  server = createApp({ database, uploadsDir }).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   const login = await fetch(`${baseUrl}/auth/admin/login`, {
@@ -127,6 +171,7 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await fs.rm(uploadsDir, { recursive: true, force: true });
   delete process.env.JWT_SECRET;
 });
 
@@ -164,6 +209,33 @@ test("student submissions appear in public and owner-only histories", async () =
   const ownRecord = ownRecords.find((record) => record.id === submitted.id);
   assert.ok(ownRecord);
   assert.equal(ownRecord.authorName, "Anda");
+});
+
+test("anonymous attachment filenames stay private except in the owner's history and download", async () => {
+  const publicDetailResponse = await fetch(`${baseUrl}/aspirasi/59`, { headers: { Cookie: adminCookie } });
+  assert.equal(publicDetailResponse.status, 200);
+  const publicDetail = await publicDetailResponse.json();
+  assert.equal(publicDetail.authorName, "Anonim");
+  assert.equal(publicDetail.attachments[0].name, "lampiran-59.png");
+  assert.equal(JSON.stringify(publicDetail).includes(aspiration.nama_lampiran), false);
+
+  const adminListResponse = await fetch(`${baseUrl}/admin/aspirasi`, { headers: { Cookie: adminCookie } });
+  assert.equal(adminListResponse.status, 200);
+  const adminList = await adminListResponse.json();
+  assert.equal(adminList[0].attachments[0].name, "lampiran-59.png");
+  assert.equal(JSON.stringify(adminList).includes(aspiration.nama_lampiran), false);
+
+  const adminDownload = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: adminCookie } });
+  assert.equal(adminDownload.status, 200);
+  assert.match(adminDownload.headers.get("content-disposition"), /lampiran-59\.png/);
+  assert.equal(adminDownload.headers.get("content-disposition").includes(aspiration.nama_lampiran), false);
+
+  const ownHistoryResponse = await fetch(`${baseUrl}/aspirasi/saya`, { headers: { Cookie: studentCookie } });
+  const ownRecord = (await ownHistoryResponse.json()).find((record) => record.id === "59");
+  assert.equal(ownRecord.attachment.originalName, aspiration.nama_lampiran);
+  const ownerDownload = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: studentCookie } });
+  assert.equal(ownerDownload.status, 200);
+  assert.ok(ownerDownload.headers.get("content-disposition").includes(aspiration.nama_lampiran));
 });
 
 test("only admins may persist a status change, and student-facing metrics reflect it", async () => {

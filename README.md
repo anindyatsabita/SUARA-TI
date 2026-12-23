@@ -27,12 +27,20 @@ Frontend, API, autentikasi, dan dashboard admin dilayani oleh Express pada origi
    ALTER TABLE form_aspirasi ADD COLUMN nama_lampiran VARCHAR(180) NULL;
    ALTER TABLE riwayat_status
      ADD COLUMN informasi_tindak_lanjut VARCHAR(500) NULL;
+   CREATE TABLE login_attempts (
+     ip_hash CHAR(64) PRIMARY KEY,
+     failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+     locked_until DATETIME NULL,
+     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+   );
    ```
 
-   Lewati `ALTER TABLE` untuk kolom yang sudah ada.
+   Lewati `ALTER TABLE` untuk kolom yang sudah ada; buat tabel `login_attempts` hanya jika belum tersedia.
 3. Siapkan variabel lingkungan `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, dan `JWT_SECRET` (gunakan nilai rahasia yang berbeda untuk lingkungan nyata). Jangan commit file `.env` atau kredensial.
-4. Jalankan `npm start`, lalu buka `http://localhost:3000/login.html`. `npm run dev` menjalankan server dalam mode pengembangan jika `nodemon` tersedia.
+4. Jalankan `npm start`, lalu buka `http://localhost:3000/login.html`. `npm run dev` menjalankan server dalam watch mode.
 
-`schema.sql` menyediakan satu mahasiswa uji (`test@student.ac.id`, NIM `2024001`). Login mahasiswa mencocokkan email dan NIM yang terdaftar. Baris admin uji menggunakan `admin@kampus.ac.id`; atur password admin secara lokal dan interaktif melalui `node scripts/set-admin-password.js`. Password tidak ditampilkan saat diketik dan tidak disimpan dalam source code. Aspirasi yang dikirim akan muncul di riwayat publik dan riwayat pemiliknya; status `pending`, `progress`, dan `complete` disimpan sebagai `Menunggu`, `Diproses`, dan `Selesai` di database.
+`schema.sql` menyediakan satu mahasiswa uji (`test@student.ac.id`, NIM `2024001`). Login mahasiswa mencocokkan email dan NIM yang terdaftar. Baris admin uji menggunakan `admin@kampus.ac.id`; atur password admin secara lokal dan interaktif melalui `node scripts/set-admin-password.js`. Password tidak ditampilkan saat diketik dan tidak disimpan dalam source code. Semua login dari satu alamat IP dibatasi bersama: delapan kegagalan berturut-turut mengunci percobaan login selama 15 menit; login berhasil menghapus penghitung kegagalan. Kunci disimpan di MySQL berdasarkan HMAC alamat IP, bukan cookie/sesi atau alamat yang dikirim melalui header request, sehingga mengganti akun, route login, atau sesi tidak menghindari batas. Pengguna di jaringan bersama dapat terkena batas IP yang sama.
 
-Halaman admin hanya dapat dibuka dengan sesi admin. Perubahan status dan informasi tindak lanjut dicatat di database dalam satu transaksi. Lampiran (JPG, PNG, atau PDF, maksimal 5 MB) disimpan di folder lokal `uploads/`, dan hanya dapat diunduh oleh pemilik aspirasi atau admin. Jalankan server dengan `npm run dev` (watch mode) atau `npm start`, dan jalankan pengujian dengan `npm test`.
+Aspirasi yang dikirim akan muncul di riwayat publik dan riwayat pemiliknya; status `pending`, `progress`, dan `complete` disimpan sebagai `Menunggu`, `Diproses`, dan `Selesai` di database. Untuk aspirasi anonim, nama file lampiran ditampilkan dan diunduh menggunakan nama netral; nama asli hanya tersedia pada riwayat pribadi pemilik.
+
+Halaman admin hanya dapat dibuka dengan sesi admin. Perubahan status dan informasi tindak lanjut dicatat di database dalam satu transaksi. Lampiran (JPG, PNG, atau PDF, maksimal 5 MB) disimpan di folder lokal `uploads/`, dan hanya dapat diunduh oleh pemilik aspirasi atau admin. Folder `uploads/` dan file `.env` diabaikan Git; `.env` tetap tersimpan lokal. Jalankan server dengan `npm run dev` (watch mode) atau `npm start`, dan jalankan pengujian dengan `npm test`.

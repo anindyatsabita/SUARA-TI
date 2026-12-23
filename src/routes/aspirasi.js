@@ -20,6 +20,14 @@ function formatDate(value) {
   }).format(new Date(value)) : "";
 }
 
+function attachmentDisplayName(row, { owner = false } = {}) {
+  if (!row.lampiran) return null;
+  if (owner || !row.anonim) return row.nama_lampiran || path.basename(row.lampiran);
+  const storedExtension = path.extname(path.basename(row.lampiran)).toLowerCase();
+  const extension = [".pdf", ".png", ".jpg", ".jpeg"].includes(storedExtension) ? storedExtension : "";
+  return `lampiran-${row.id_aspirasi}${extension}`;
+}
+
 function normalizeRecord(row, { own = false } = {}) {
   const category = contract.normalizeCategory(row.kategori) || row.kategori;
   const status = contract.normalizeStatus(row.status);
@@ -41,7 +49,7 @@ function normalizeRecord(row, { own = false } = {}) {
   if (own) {
     record.attachment = attachmentName ? {
       id,
-      originalName: row.nama_lampiran || path.basename(attachmentName),
+      originalName: attachmentDisplayName(row, { owner: own }),
       size: Number(row.attachment_size || 0),
     } : null;
   }
@@ -66,7 +74,7 @@ async function validateUploadSignature(file) {
   if (!valid) throw Object.assign(new Error("Format lampiran tidak cocok dengan isi file."), { status: 400 });
 }
 
-function createAspirasiRouter(pool, { upload = createUpload } = {}) {
+function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOADS_DIR } = {}) {
   const router = express.Router();
   router.use(verifyToken);
 
@@ -154,7 +162,7 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
         const record = normalizeRecord(row, { own: true });
         if (row.lampiran) {
           try {
-            record.attachment.size = (await fs.stat(path.join(UPLOADS_DIR, path.basename(row.lampiran)))).size;
+            record.attachment.size = (await fs.stat(path.join(uploadsDir, path.basename(row.lampiran)))).size;
           } catch (error) {
             if (error.code !== "ENOENT") throw error;
           }
@@ -200,8 +208,10 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
       if (req.user.role !== "admin" && aspiration.nim !== req.user.nim) {
         return res.status(403).json({ error: "Akses ditolak" });
       }
-      const filePath = path.join(UPLOADS_DIR, path.basename(aspiration.lampiran));
-      return res.download(filePath, aspiration.nama_lampiran || path.basename(aspiration.lampiran), (error) => {
+      const owner = req.user.role === "mahasiswa" && aspiration.nim === req.user.nim;
+      const downloadName = attachmentDisplayName(aspiration, { owner });
+      const filePath = path.join(uploadsDir, path.basename(aspiration.lampiran));
+      return res.download(filePath, downloadName, (error) => {
         if (error && !res.headersSent) next(error);
       });
     } catch (error) {
@@ -238,7 +248,7 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
   router.get("/:id", async (req, res, next) => {
     try {
       const [rows] = await pool.query(
-        `SELECT a.id_aspirasi, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
+        `SELECT a.id_aspirasi, a.nim, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
                 a.tanggal_kirim, m.nama_mahasiswa
          FROM form_aspirasi a JOIN mahasiswa m ON m.nim = a.nim
          WHERE a.id_aspirasi = ?`,
@@ -246,7 +256,8 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
       );
       if (!rows.length) return res.status(404).json({ error: "Aspirasi tidak ditemukan" });
       const row = rows[0];
-      const record = normalizeRecord(row);
+      const owner = req.user.role === "mahasiswa" && row.nim === req.user.nim;
+      const record = normalizeRecord(row, { own: owner });
       const [history] = await pool.query(
         `SELECT status, informasi_tindak_lanjut, tanggal_update
          FROM riwayat_status WHERE id_aspirasi = ?
@@ -260,7 +271,7 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
         const mimeType = extension === ".pdf" ? "application/pdf"
           : extension === ".png" ? "image/png" : "image/jpeg";
         record.attachments.push({
-          name: row.nama_lampiran || path.basename(row.lampiran),
+          name: attachmentDisplayName(row, { owner }),
           mimeType,
           type: mimeType,
           url: makeAttachmentUrl(row.id_aspirasi),
@@ -278,3 +289,4 @@ function createAspirasiRouter(pool, { upload = createUpload } = {}) {
 module.exports = createAspirasiRouter;
 module.exports.CATEGORY_LABELS = CATEGORY_LABELS;
 module.exports.normalizeRecord = normalizeRecord;
+module.exports.attachmentDisplayName = attachmentDisplayName;
