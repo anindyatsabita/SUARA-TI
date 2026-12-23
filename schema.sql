@@ -32,11 +32,12 @@ CREATE TABLE form_aspirasi (
   status VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
   lampiran VARCHAR(255) NULL,
   nama_lampiran VARCHAR(180) NULL,
+  ukuran_lampiran INT UNSIGNED NULL,
   tanggal_kirim DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (nim) REFERENCES mahasiswa(nim),
   FOREIGN KEY (id_unit) REFERENCES pihak_kampus(id_unit),
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
-);
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE riwayat_status (
   id_riwayat INT AUTO_INCREMENT PRIMARY KEY,
@@ -47,7 +48,7 @@ CREATE TABLE riwayat_status (
   tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
-);
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE login_attempts (
   ip_hash CHAR(64) PRIMARY KEY,
