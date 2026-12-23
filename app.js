@@ -483,8 +483,8 @@ function setupForm() {
       uploadName.textContent = "Pilih file atau seret ke sini";
       return false;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      uploadFeedback.textContent = "Ukuran file melebihi batas maksimal 5 MB.";
+    if (file.size > 4 * 1024 * 1024) {
+      uploadFeedback.textContent = "Ukuran file melebihi batas maksimal 4 MB.";
       fileInput.value = "";
       uploadName.textContent = "Pilih file atau seret ke sini";
       return false;

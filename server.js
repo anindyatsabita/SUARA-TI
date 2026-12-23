@@ -40,7 +40,7 @@ function requirePageRole(role) {
 function createApp({ database = pool, frontendRoot = __dirname, uploadsDir } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+  if (process.env.NODE_ENV === "production" || process.env.VERCEL) app.set("trust proxy", 1);
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/health", (req, res) => res.json({ ok: true }));
@@ -79,12 +79,13 @@ function createApp({ database = pool, frontendRoot = __dirname, uploadsDir } = {
     if (res.headersSent) return next(error);
     if (error.name === "MulterError") {
       const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-      return res.status(status).json({ error: status === 413 ? "Ukuran file maksimal 5 MB" : "Lampiran tidak valid" });
+      return res.status(status).json({ error: status === 413 ? "Ukuran file maksimal 4 MB" : "Lampiran tidak valid" });
     }
     if (error.message === "Tipe file tidak didukung") {
       return res.status(400).json({ error: error.message });
     }
-    console.error("Request failed:", error);
+    // Jangan log objek error utuh: error SQL memuat nilai query (NIM, isi aspirasi).
+    console.error("Request failed:", error.code || error.name, error.sqlMessage ? "(kesalahan database)" : error.message);
     return res.status(500).json({ error: "Terjadi kesalahan pada server" });
   });
   return app;
