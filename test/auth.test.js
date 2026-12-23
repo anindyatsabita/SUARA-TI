@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { after, before, test } = require("node:test");
-const { derivePasswordHash } = require("../src/routes/auth");
+const { derivePasswordHash, LOCKOUT_MINUTES } = require("../src/routes/auth");
 const { createApp } = require("../server");
 
 const jwtSecret = "test-only-jwt-secret-not-for-production";
@@ -9,9 +9,53 @@ const student = { nim: "2024001", nama_mahasiswa: "Test Student", email_mahasisw
 const adminPassword = "private-test-admin-password";
 let server;
 let baseUrl;
+const attempts = new Map();
+
+const connection = {
+  async beginTransaction() {},
+  async commit() {},
+  async rollback() {},
+  release() {},
+  async query(sql, params = []) {
+    if (sql.includes("INSERT IGNORE INTO login_attempts")) {
+      if (!attempts.has(params[0])) attempts.set(params[0], { failed_attempts: 0, locked_until: 0 });
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.includes("SELECT failed_attempts")) {
+      const state = attempts.get(params[0]);
+      return [[{
+        failed_attempts: state.failed_attempts,
+        lock_expired: Boolean(state.locked_until && state.locked_until <= Date.now()),
+        is_locked: state.locked_until > Date.now(),
+        retry_after: Math.max(0, Math.ceil((state.locked_until - Date.now()) / 1000)),
+      }]];
+    }
+    if (sql.includes("UPDATE login_attempts")) {
+      attempts.set(params[2], {
+        failed_attempts: params[0],
+        locked_until: params[1] ? Date.now() + LOCKOUT_MINUTES * 60 * 1000 : 0,
+      });
+      return [{ affectedRows: 1 }];
+    }
+    throw new Error(`Unexpected auth test transaction query: ${sql}`);
+  },
+};
 
 const database = {
+  async getConnection() {
+    return connection;
+  },
   async query(sql, params = []) {
+    if (sql.includes("SELECT GREATEST") && sql.includes("login_attempts")) {
+      const state = attempts.get(params[0]);
+      return [state?.locked_until > Date.now()
+        ? [{ retry_after: Math.ceil((state.locked_until - Date.now()) / 1000) }]
+        : []];
+    }
+    if (sql.includes("DELETE FROM login_attempts")) {
+      attempts.delete(params[0]);
+      return [{ affectedRows: 1 }];
+    }
     if (sql.includes("FROM mahasiswa WHERE")) {
       return [[student.nim === params[0] && student.email_mahasiswa === params[1] ? student : undefined].filter(Boolean)];
     }
@@ -101,4 +145,38 @@ test("admin pages are protected and admin authentication requires the stored pas
   assert.equal(page.status, 200);
   const studentPage = await fetch(`${baseUrl}/index.html`, { headers: { Cookie: cookie }, redirect: "manual" });
   assert.equal(studentPage.status, 302);
+});
+
+test("eight consecutive failures trigger a temporary IP lockout across login routes", async () => {
+  async function studentLogin(nim, headers = {}) {
+    return fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ email: student.email_mahasiswa, nim }),
+    });
+  }
+
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    assert.equal((await studentLogin("incorrect")).status, 401);
+  }
+  assert.equal((await studentLogin(student.nim)).status, 200);
+
+  for (let attempt = 0; attempt < 7; attempt += 1) {
+    assert.equal((await studentLogin("incorrect")).status, 401);
+  }
+  const eighthFailure = await studentLogin("incorrect");
+  assert.equal(eighthFailure.status, 429);
+  assert.equal(Number(eighthFailure.headers.get("retry-after")), LOCKOUT_MINUTES * 60);
+
+  const changedRequest = await studentLogin(student.nim, {
+    "X-Forwarded-For": "203.0.113.99",
+    Cookie: "suara_ti_session=unrelated",
+  });
+  assert.equal(changedRequest.status, 429);
+  const otherLoginRoute = await fetch(`${baseUrl}/auth/admin/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: database.admin.email_admin, password: adminPassword }),
+  });
+  assert.equal(otherLoginRoute.status, 429);
 });

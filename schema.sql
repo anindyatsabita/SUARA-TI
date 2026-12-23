@@ -49,6 +49,13 @@ CREATE TABLE riwayat_status (
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
 );
 
+CREATE TABLE login_attempts (
+  ip_hash CHAR(64) PRIMARY KEY,
+  failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  locked_until DATETIME NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
 -- Test data only. Configure the admin password with scripts/set-admin-password.js.
 INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
 INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');

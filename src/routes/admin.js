@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const contract = require("../../shared/contract");
 const { verifyToken, requireRole } = require("../middleware/auth");
-const { normalizeRecord } = require("./aspirasi");
+const { attachmentDisplayName, normalizeRecord } = require("./aspirasi");
 
 const UPLOADS_DIR = path.resolve(__dirname, "../../uploads");
 
@@ -11,7 +11,7 @@ function toTimestamp(value) {
   return value ? new Date(value).toISOString() : null;
 }
 
-function createAdminRouter(pool) {
+function createAdminRouter(pool, { uploadsDir = UPLOADS_DIR } = {}) {
   const router = express.Router();
   const adminOnly = [verifyToken, requireRole("admin")];
 
@@ -54,12 +54,12 @@ function createAdminRouter(pool) {
             : extension === ".png" ? "image/png" : "image/jpeg";
           let size = 0;
           try {
-            size = (await fs.stat(path.join(UPLOADS_DIR, path.basename(row.lampiran)))).size;
+            size = (await fs.stat(path.join(uploadsDir, path.basename(row.lampiran)))).size;
           } catch (error) {
             if (error.code !== "ENOENT") throw error;
           }
           record.attachments.push({
-            name: attachment.originalName,
+            name: attachmentDisplayName(row),
             type: mimeType,
             mimeType,
             size,

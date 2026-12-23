@@ -37,7 +37,7 @@ function requirePageRole(role) {
   };
 }
 
-function createApp({ database = pool, frontendRoot = __dirname } = {}) {
+function createApp({ database = pool, frontendRoot = __dirname, uploadsDir } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "32kb" }));
@@ -53,8 +53,8 @@ function createApp({ database = pool, frontendRoot = __dirname } = {}) {
   });
 
   app.use(api.auth, createAuthRouter(database));
-  app.use(api.aspirations, createAspirasiRouter(database));
-  app.use(api.admin, createAdminRouter(database));
+  app.use(api.aspirations, createAspirasiRouter(database, { uploadsDir }));
+  app.use(api.admin, createAdminRouter(database, { uploadsDir }));
 
   for (const [url, filename] of FRONTEND_FILES) {
     app.get(url, (req, res, next) => res.sendFile(filename, { root: frontendRoot }, (error) => {
