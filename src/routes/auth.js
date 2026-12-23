@@ -30,7 +30,8 @@ function derivePasswordHash(password, salt) {
 
 function getLoginKey(req) {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET belum dikonfigurasi.");
-  return crypto.createHmac("sha256", process.env.JWT_SECRET).update(req.ip).digest("hex");
+  return crypto.createHmac("sha256", process.env.JWT_SECRET).update(`${req.ip}|${req.path}|${String(req.body?.email || "").trim().toLowerCase()}`)
+.digest("hex");
 }
 
 async function getLockout(pool, key) {
