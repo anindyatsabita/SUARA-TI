@@ -1,12 +1,10 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
 const { after, before, test } = require("node:test");
 const { derivePasswordHash } = require("../src/routes/auth");
 const { createApp } = require("../server");
 const contract = require("../shared/contract");
+const { MAX_BYTES } = require("../src/middleware/upload");
 
 const jwtSecret = "test-only-jwt-secret-not-for-production";
 const aspiration = {
@@ -18,10 +16,13 @@ const aspiration = {
   status: "Menunggu",
   lampiran: "private.png",
   nama_lampiran: "student-name-and-id.png",
+  ukuran_lampiran: 12345,
   tanggal_kirim: new Date("2026-01-15T10:00:00Z"),
   nama_mahasiswa: "Test Student",
 };
 const student = { nim: "2024001", nama_mahasiswa: "Test Student", email_mahasiswa: "student@example.test" };
+const otherStudent = { nim: "2024999", nama_mahasiswa: "Other Student", email_mahasiswa: "other@example.test" };
+const students = [student, otherStudent];
 const aspirations = [aspiration];
 const history = [];
 const loginAttempts = new Map();
@@ -29,7 +30,32 @@ let server;
 let baseUrl;
 let adminCookie;
 let studentCookie;
-let uploadsDir;
+let failNextInsert = false;
+let riwayatQueries = 0;
+const storedFiles = new Map();
+const destroyed = [];
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function attachmentFile(name, type, bytes) {
+  return new File([bytes], name, { type });
+}
+
+const storage = {
+  async uploadRaw(buffer, extension) {
+    const publicId = crypto.randomBytes(16).toString("hex") + extension;
+    storedFiles.set(publicId, Buffer.from(buffer));
+    return { publicId, bytes: buffer.length };
+  },
+  async destroyRaw(publicId) {
+    destroyed.push(publicId);
+    storedFiles.delete(publicId);
+  },
+  async fetchRaw(publicId) {
+    const bytes = storedFiles.get(publicId);
+    if (!bytes) throw Object.assign(new Error("Lampiran tidak dapat diambil"), { status: 404 });
+    return Buffer.from(bytes);
+  },
+};
 
 const connection = {
   async beginTransaction() {},
@@ -58,8 +84,12 @@ const connection = {
       return [{ affectedRows: 1 }];
     }
     if (sql.includes("INSERT INTO form_aspirasi")) {
+      if (failNextInsert) {
+        failNextInsert = false;
+        throw new Error("simulated insert failure");
+      }
       const newAspiration = {
-        id_aspirasi: 60,
+        id_aspirasi: aspirations.length + 59,
         nim: params[0],
         isi_aspirasi: params[1],
         kategori: params[2],
@@ -67,6 +97,7 @@ const connection = {
         status: "Menunggu",
         lampiran: params[4],
         nama_lampiran: params[5],
+        ukuran_lampiran: params[6],
         tanggal_kirim: new Date(),
         nama_mahasiswa: student.nama_mahasiswa,
       };
@@ -110,7 +141,8 @@ const database = {
       return [{ affectedRows: 1 }];
     }
     if (sql.includes("FROM mahasiswa WHERE")) {
-      return [[student.nim === params[0] && student.email_mahasiswa === params[1] ? student : undefined].filter(Boolean)];
+      const match = students.find((item) => item.nim === params[0] && item.email_mahasiswa === params[1]);
+      return [[match].filter(Boolean)];
     }
     if (sql.includes("FROM administrator WHERE")) {
       const admin = database.admin;
@@ -125,14 +157,23 @@ const database = {
       return [aspirations.map((record) => ({ ...record }))];
     }
     if (sql.includes("FROM riwayat_status")) {
-      return [[]];
+      riwayatQueries += 1;
+      return [history
+        .filter((entry) => !sql.includes("IN (?)") || params[0].map(String).includes(String(entry.id_aspirasi)))
+        .map((entry) => ({ ...entry, nama_admin: "Test Admin" }))];
     }
     if (sql.includes("FROM form_aspirasi a") && sql.includes("WHERE a.nim = ?")) {
       return [aspirations.filter((record) => record.nim === params[0]).map((record) => ({ ...record }))];
     }
-    if (sql.includes("SELECT nim, lampiran, nama_lampiran FROM form_aspirasi")) {
-      const record = aspirations.find((item) => String(item.id_aspirasi) === params[0]);
-      return [[record ? { nim: record.nim, lampiran: record.lampiran, nama_lampiran: record.nama_lampiran, anonim: record.anonim, id_aspirasi: record.id_aspirasi } : undefined].filter(Boolean)];
+    if (sql.includes("FROM form_aspirasi WHERE id_aspirasi")) {
+      const record = aspirations.find((item) => String(item.id_aspirasi) === String(params[0]));
+      return [[record ? {
+        id_aspirasi: record.id_aspirasi,
+        nim: record.nim,
+        anonim: record.anonim,
+        lampiran: record.lampiran,
+        nama_lampiran: record.nama_lampiran,
+      } : undefined].filter(Boolean)];
     }
     throw new Error(`Unexpected test query: ${sql}`);
   },
@@ -140,8 +181,9 @@ const database = {
 
 before(async () => {
   process.env.JWT_SECRET = jwtSecret;
-  uploadsDir = await fs.mkdtemp(path.join(os.tmpdir(), "suara-ti-upload-test-"));
-  await fs.writeFile(path.join(uploadsDir, "private.png"), Buffer.from("private attachment"));
+  process.env.NODE_ENV = "test";
+  delete process.env.VERCEL;
+  storedFiles.set(aspiration.lampiran, Buffer.from("private attachment"));
   const salt = crypto.randomBytes(16).toString("hex");
   database.admin = {
     id_admin: 4,
@@ -150,7 +192,7 @@ before(async () => {
     password_salt: salt,
     password_hash: (await derivePasswordHash("private-test-admin-password", salt)).toString("hex"),
   };
-  server = createApp({ database, uploadsDir }).listen(0, "127.0.0.1");
+  server = createApp({ database, storage }).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   const login = await fetch(`${baseUrl}/auth/admin/login`, {
@@ -170,8 +212,8 @@ before(async () => {
 });
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  await fs.rm(uploadsDir, { recursive: true, force: true });
   delete process.env.JWT_SECRET;
 });
 
@@ -219,10 +261,15 @@ test("anonymous attachment filenames stay private except in the owner's history 
   assert.equal(publicDetail.attachments[0].name, "lampiran-59.png");
   assert.equal(JSON.stringify(publicDetail).includes(aspiration.nama_lampiran), false);
 
+  const historyQueriesBefore = riwayatQueries;
   const adminListResponse = await fetch(`${baseUrl}/admin/aspirasi`, { headers: { Cookie: adminCookie } });
   assert.equal(adminListResponse.status, 200);
+  assert.equal(riwayatQueries - historyQueriesBefore, 1);
   const adminList = await adminListResponse.json();
   assert.equal(adminList[0].attachments[0].name, "lampiran-59.png");
+  assert.equal(adminList[0].attachments[0].size, aspiration.ukuran_lampiran);
+  assert.equal(adminList[0].attachments[0].url, "/aspirasi/59/lampiran");
+  assert.equal(JSON.stringify(adminList).includes("cloudinary"), false);
   assert.equal(JSON.stringify(adminList).includes(aspiration.nama_lampiran), false);
 
   const adminDownload = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: adminCookie } });
@@ -233,9 +280,11 @@ test("anonymous attachment filenames stay private except in the owner's history 
   const ownHistoryResponse = await fetch(`${baseUrl}/aspirasi/saya`, { headers: { Cookie: studentCookie } });
   const ownRecord = (await ownHistoryResponse.json()).find((record) => record.id === "59");
   assert.equal(ownRecord.attachment.originalName, aspiration.nama_lampiran);
+  assert.equal(ownRecord.attachment.size, aspiration.ukuran_lampiran);
   const ownerDownload = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: studentCookie } });
   assert.equal(ownerDownload.status, 200);
   assert.ok(ownerDownload.headers.get("content-disposition").includes(aspiration.nama_lampiran));
+  assert.equal(Buffer.from(await ownerDownload.arrayBuffer()).toString(), "private attachment");
 });
 
 test("only admins may persist a status change, and student-facing metrics reflect it", async () => {
@@ -275,4 +324,120 @@ test("only admins may persist a status change, and student-facing metrics reflec
   assert.ok(updatedRecord);
   assert.equal(updatedRecord.status, "complete");
   assert.equal(updatedRecord.authorName, "Anonim");
+});
+
+test("unsupported, mismatched, and oversized attachments are rejected before upload", async () => {
+  const storedBefore = storedFiles.size;
+  const destroyedBefore = destroyed.length;
+  const cases = [
+    {
+      name: "catatan.txt",
+      type: "text/plain",
+      bytes: Buffer.from("bukan lampiran"),
+      status: 400,
+      error: "Tipe file tidak didukung",
+    },
+    {
+      name: "foto.png",
+      type: "image/png",
+      bytes: Buffer.from("ini bukan PNG"),
+      status: 400,
+      error: "Format lampiran tidak cocok dengan isi file.",
+    },
+    {
+      name: "besar.png",
+      type: "image/png",
+      bytes: Buffer.concat([PNG_MAGIC, Buffer.alloc(MAX_BYTES)]),
+      status: 413,
+      error: "Ukuran file maksimal 4 MB",
+    },
+  ];
+
+  for (const item of cases) {
+    const form = new FormData();
+    form.set("category", "akademik");
+    form.set("aspiration", "Lampiran ini harus ditolak.");
+    form.set("attachment", attachmentFile(item.name, item.type, item.bytes));
+    const response = await fetch(`${baseUrl}/aspirasi`, {
+      method: "POST",
+      headers: { Cookie: studentCookie },
+      body: form,
+    });
+    assert.equal(response.status, item.status, item.name);
+    assert.equal((await response.json()).error, item.error);
+  }
+
+  assert.equal(storedFiles.size, storedBefore);
+  assert.equal(destroyed.length, destroyedBefore);
+});
+
+test("attachment downloads require the owner or an admin and stay on this server", async () => {
+  const unauthenticated = await fetch(`${baseUrl}/aspirasi/59/lampiran`);
+  assert.equal(unauthenticated.status, 401);
+  assert.equal((await unauthenticated.json()).error, "Token tidak ada");
+
+  const otherLogin = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: otherStudent.email_mahasiswa, nim: otherStudent.nim }),
+  });
+  assert.equal(otherLogin.status, 200);
+  const otherCookie = otherLogin.headers.get("set-cookie").split(";")[0];
+  const denied = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: otherCookie } });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error, "Akses ditolak");
+
+  const textOnly = await fetch(`${baseUrl}/aspirasi/60/lampiran`, { headers: { Cookie: studentCookie } });
+  assert.equal(textOnly.status, 404);
+  assert.equal((await textOnly.json()).error, "Lampiran tidak ditemukan");
+
+  const adminDownload = await fetch(`${baseUrl}/aspirasi/59/lampiran`, { headers: { Cookie: adminCookie } });
+  assert.equal(adminDownload.status, 200);
+  assert.equal(adminDownload.headers.get("content-type"), "image/png");
+  assert.match(adminDownload.headers.get("content-disposition"), /inline; filename="lampiran-59\.png"/);
+  assert.equal(adminDownload.headers.get("cache-control"), "private, no-store");
+  assert.equal([...adminDownload.headers.values()].join(" ").includes("cloudinary"), false);
+  assert.equal(Buffer.from(await adminDownload.arrayBuffer()).toString(), "private attachment");
+});
+
+test("a valid attachment is stored by public id and removed when the database insert fails", async () => {
+  const form = new FormData();
+  form.set("category", "fasilitas");
+  form.set("aspiration", "Mohon perbaikan dengan bukti.");
+  form.set("anonymous", "on");
+  form.set("attachment", attachmentFile("bukti-rahasia.png", "image/png", PNG_MAGIC));
+  const response = await fetch(`${baseUrl}/aspirasi`, {
+    method: "POST",
+    headers: { Cookie: studentCookie },
+    body: form,
+  });
+  assert.equal(response.status, 201);
+  const created = await response.json();
+  assert.equal(created.hasAttachment, true);
+  const saved = aspirations.find((item) => String(item.id_aspirasi) === created.id);
+  assert.match(saved.lampiran, /^[a-f0-9]{32}\.png$/);
+  assert.equal(saved.nama_lampiran, "bukti-rahasia.png");
+  assert.equal(saved.ukuran_lampiran, PNG_MAGIC.length);
+
+  const download = await fetch(`${baseUrl}/aspirasi/${created.id}/lampiran`, { headers: { Cookie: adminCookie } });
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("content-disposition"), new RegExp(`lampiran-${created.id}\\.png`));
+  assert.equal(download.headers.get("content-disposition").includes("bukti-rahasia.png"), false);
+  assert.equal(Buffer.compare(Buffer.from(await download.arrayBuffer()), PNG_MAGIC), 0);
+
+  failNextInsert = true;
+  const failing = new FormData();
+  failing.set("category", "akademik");
+  failing.set("aspiration", "Transaksi ini gagal setelah unggah.");
+  failing.set("attachment", attachmentFile("bukti.pdf", "application/pdf", Buffer.from("%PDF-1.7\n")));
+  const failed = await fetch(`${baseUrl}/aspirasi`, {
+    method: "POST",
+    headers: { Cookie: studentCookie },
+    body: failing,
+  });
+  assert.equal(failed.status, 500);
+  const removed = destroyed.at(-1);
+  assert.match(removed, /^[a-f0-9]{32}\.pdf$/);
+  assert.equal(storedFiles.has(removed), false);
+  assert.equal(aspirations.some((item) => item.lampiran === removed), false);
 });

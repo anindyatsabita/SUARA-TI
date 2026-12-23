@@ -47,7 +47,8 @@ CREATE TABLE riwayat_status (
   informasi_tindak_lanjut VARCHAR(500) NULL,
   tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
-  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
+  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin),
+  INDEX idx_riwayat_aspirasi_waktu (id_aspirasi, tanggal_update, id_riwayat)
 ) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE login_attempts (

@@ -1,12 +1,12 @@
 const express = require("express");
-const fs = require("node:fs/promises");
 const path = require("node:path");
 const contract = require("../../shared/contract");
 const { verifyToken, requireRole } = require("../middleware/auth");
-const createUpload = require("../middleware/upload");
+const uploadMiddleware = require("../middleware/upload");
+const { validateAttachment } = require("../middleware/upload");
+const { getStorage } = require("../storage/cloudinary");
 
 const CATEGORY_LABELS = new Map(contract.categories.map(({ value, label }) => [value, label]));
-const UPLOADS_DIR = path.resolve(__dirname, "../../uploads");
 
 function toTimestamp(value) {
   return value ? new Date(value).toISOString() : null;
@@ -50,7 +50,7 @@ function normalizeRecord(row, { own = false } = {}) {
     record.attachment = attachmentName ? {
       id,
       originalName: attachmentDisplayName(row, { owner: own }),
-      size: Number(row.attachment_size || 0),
+      size: Number(row.ukuran_lampiran || 0),
     } : null;
   }
   return record;
@@ -60,22 +60,22 @@ function makeAttachmentUrl(id) {
   return `/aspirasi/${encodeURIComponent(id)}/lampiran`;
 }
 
-async function validateUploadSignature(file) {
-  if (!file) return;
-  const content = await fs.readFile(file.path);
-  const extension = path.extname(file.originalname).toLowerCase();
-  const valid = extension === ".pdf"
-    ? content.subarray(0, 5).toString("ascii") === "%PDF-"
-    : extension === ".png"
-      ? content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-      : extension === ".jpg" || extension === ".jpeg"
-        ? content.length >= 3 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff
-        : false;
-  if (!valid) throw Object.assign(new Error("Format lampiran tidak cocok dengan isi file."), { status: 400 });
+function mimeTypeFor(filename) {
+  const extension = path.extname(filename || "").toLowerCase();
+  if (extension === ".pdf") return "application/pdf";
+  if (extension === ".png") return "image/png";
+  return "image/jpeg";
 }
 
-function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOADS_DIR } = {}) {
+function contentDispositionInline(filename) {
+  const cleaned = String(filename || "lampiran").replace(/["\r\n]/g, "");
+  const ascii = cleaned.replace(/[^\x20-\x7E]/g, "_") || "lampiran";
+  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
+}
+
+function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {}) {
   const router = express.Router();
+  const resolveStorage = () => storage || getStorage();
   router.use(verifyToken);
 
   router.post(
@@ -85,28 +85,33 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
     async (req, res, next) => {
       let conn;
       let transactionStarted = false;
+      let attachment = null;
       try {
         const category = contract.normalizeCategory(req.body.category);
         const aspiration = typeof req.body.aspiration === "string" ? req.body.aspiration.trim() : "";
         if (!category || !aspiration || aspiration.length > 1000) {
-          if (req.file) await fs.rm(req.file.path, { force: true });
           return res.status(400).json({ error: "Kategori harus valid dan isi aspirasi wajib diisi (maksimal 1000 karakter)." });
         }
-        await validateUploadSignature(req.file);
+        const extension = validateAttachment(req.file);
         const anonymous = req.body.anonymous === "on" || req.body.anonymous === "true" ? 1 : 0;
-        const attachment = req.file ? path.basename(req.file.filename) : null;
         const originalName = req.file
           ? path.basename(req.file.originalname.replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 180)
           : null;
+        let attachmentBytes = null;
+        if (req.file) {
+          const uploaded = await resolveStorage().uploadRaw(req.file.buffer, extension);
+          attachment = uploaded.publicId;
+          attachmentBytes = req.file.buffer.length;
+        }
 
         conn = await pool.getConnection();
         await conn.beginTransaction();
         transactionStarted = true;
         const [result] = await conn.query(
           `INSERT INTO form_aspirasi
-           (nim, isi_aspirasi, kategori, anonim, lampiran, nama_lampiran)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [req.user.nim, aspiration, category, anonymous, attachment, originalName],
+           (nim, isi_aspirasi, kategori, anonim, lampiran, nama_lampiran, ukuran_lampiran)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [req.user.nim, aspiration, category, anonymous, attachment, originalName, attachmentBytes],
         );
         await conn.query(
           "INSERT INTO riwayat_status (id_aspirasi, status) VALUES (?, ?)",
@@ -114,17 +119,31 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
         );
         await conn.commit();
         transactionStarted = false;
+        const savedAttachment = attachment;
+        attachment = null;
         return res.status(201).json({
           id: String(result.insertId),
           category,
           text: aspiration,
           status: "pending",
           anonymous: Boolean(anonymous),
-          hasAttachment: Boolean(attachment),
+          hasAttachment: Boolean(savedAttachment),
         });
       } catch (error) {
-        if (transactionStarted) await conn.rollback();
-        if (req.file) await fs.rm(req.file.path, { force: true });
+        if (transactionStarted) {
+          try {
+            await conn.rollback();
+          } catch (rollbackError) {
+            console.error("Rollback gagal:", rollbackError.message);
+          }
+        }
+        if (attachment) {
+          try {
+            await resolveStorage().destroyRaw(attachment);
+          } catch (cleanupError) {
+            console.error("Gagal menghapus lampiran setelah transaksi gagal:", cleanupError.message);
+          }
+        }
         if (error.status === 400) return res.status(400).json({ error: error.message });
         return next(error);
       } finally {
@@ -152,23 +171,17 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
-                a.tanggal_kirim
+                a.ukuran_lampiran, a.tanggal_kirim
          FROM form_aspirasi a
          WHERE a.nim = ?
          ORDER BY a.tanggal_kirim DESC, a.id_aspirasi DESC`,
         [req.user.nim],
       );
-      const records = await Promise.all(rows.map(async (row) => {
+      const records = rows.map((row) => {
         const record = normalizeRecord(row, { own: true });
-        if (row.lampiran) {
-          try {
-            record.attachment.size = (await fs.stat(path.join(uploadsDir, path.basename(row.lampiran)))).size;
-          } catch (error) {
-            if (error.code !== "ENOENT") throw error;
-          }
-        }
+        if (record.attachment) record.attachment.size = Number(row.ukuran_lampiran || 0);
         return record;
-      }));
+      });
       res.json(records);
     } catch (error) {
       next(error);
@@ -198,7 +211,8 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
   router.get("/:id/lampiran", async (req, res, next) => {
     try {
       const [rows] = await pool.query(
-        `SELECT nim, lampiran, nama_lampiran FROM form_aspirasi WHERE id_aspirasi = ?`,
+        `SELECT id_aspirasi, nim, anonim, lampiran, nama_lampiran
+         FROM form_aspirasi WHERE id_aspirasi = ?`,
         [req.params.id],
       );
       const aspiration = rows[0];
@@ -210,11 +224,15 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
       }
       const owner = req.user.role === "mahasiswa" && aspiration.nim === req.user.nim;
       const downloadName = attachmentDisplayName(aspiration, { owner });
-      const filePath = path.join(uploadsDir, path.basename(aspiration.lampiran));
-      return res.download(filePath, downloadName, (error) => {
-        if (error && !res.headersSent) next(error);
-      });
+      const bytes = await resolveStorage().fetchRaw(aspiration.lampiran);
+      res.setHeader("Content-Type", mimeTypeFor(aspiration.lampiran));
+      res.setHeader("Content-Length", String(bytes.length));
+      res.setHeader("Content-Disposition", contentDispositionInline(downloadName));
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.end(bytes);
     } catch (error) {
+      if (error.status === 404) return res.status(404).json({ error: "Lampiran tidak ditemukan" });
       next(error);
     }
   });
@@ -249,7 +267,7 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.nim, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
-                a.tanggal_kirim, m.nama_mahasiswa
+                a.ukuran_lampiran, a.tanggal_kirim, m.nama_mahasiswa
          FROM form_aspirasi a JOIN mahasiswa m ON m.nim = a.nim
          WHERE a.id_aspirasi = ?`,
         [req.params.id],
@@ -267,9 +285,7 @@ function createAspirasiRouter(pool, { upload = createUpload, uploadsDir = UPLOAD
       record.followUpInfo = history[0]?.informasi_tindak_lanjut || "";
       record.attachments = [];
       if (row.lampiran) {
-        const extension = path.extname(row.lampiran).toLowerCase();
-        const mimeType = extension === ".pdf" ? "application/pdf"
-          : extension === ".png" ? "image/png" : "image/jpeg";
+        const mimeType = mimeTypeFor(row.lampiran);
         record.attachments.push({
           name: attachmentDisplayName(row, { owner }),
           mimeType,

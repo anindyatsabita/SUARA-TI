@@ -51,9 +51,9 @@ async function main() {
   const email = await new Promise((resolve) => prompt.question("Email admin terdaftar: ", resolve));
   prompt.close();
 
-  const password = await promptHidden("Password admin baru (minimal 12 karakter): ");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < 12) {
-    throw new Error("Masukkan email valid dan password minimal 12 karakter.");
+  const password = await promptHidden("Password admin baru (minimal 8 karakter): ");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < 8) {
+    throw new Error("Masukkan email valid dan password minimal 8 karakter.");
   }
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = await hashPassword(password, salt);

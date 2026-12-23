@@ -4,7 +4,7 @@
   "outputDirectory": "public",
   "regions": ["sin1"],
   "functions": {
-    "api/index.js": { "includeFiles": "{*.html,*.css,app.js,login.js,admin/**,shared/**}" }
+    "api/index.js": { "includeFiles": "{index.html,form.html,riwayat.html,detail.html,login.html,login.css,login.js,styles.css,app.js,admin/**,shared/**}" }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
 }

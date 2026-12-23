@@ -37,7 +37,7 @@ function requirePageRole(role) {
   };
 }
 
-function createApp({ database = pool, frontendRoot = __dirname, uploadsDir } = {}) {
+function createApp({ database = pool, frontendRoot = __dirname, storage } = {}) {
   const app = express();
   app.disable("x-powered-by");
   if (process.env.NODE_ENV === "production" || process.env.VERCEL) app.set("trust proxy", 1);
@@ -54,8 +54,8 @@ function createApp({ database = pool, frontendRoot = __dirname, uploadsDir } = {
   });
 
   app.use(api.auth, createAuthRouter(database));
-  app.use(api.aspirations, createAspirasiRouter(database, { uploadsDir }));
-  app.use(api.admin, createAdminRouter(database, { uploadsDir }));
+  app.use(api.aspirations, createAspirasiRouter(database, { storage }));
+  app.use(api.admin, createAdminRouter(database));
 
   for (const [url, filename] of FRONTEND_FILES) {
     app.get(url, (req, res, next) => res.sendFile(filename, { root: frontendRoot }, (error) => {

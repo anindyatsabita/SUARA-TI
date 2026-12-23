@@ -9,6 +9,8 @@ const student = { nim: "2024001", nama_mahasiswa: "Test Student", email_mahasisw
 const adminPassword = "private-test-admin-password";
 let server;
 let baseUrl;
+let previousNodeEnv;
+let previousVercel;
 const attempts = new Map();
 
 const connection = {
@@ -68,6 +70,10 @@ const database = {
 };
 
 before(async () => {
+  previousNodeEnv = process.env.NODE_ENV;
+  previousVercel = process.env.VERCEL;
+  process.env.NODE_ENV = "test";
+  delete process.env.VERCEL;
   process.env.JWT_SECRET = jwtSecret;
   const salt = crypto.randomBytes(16).toString("hex");
   database.admin = {
@@ -83,7 +89,12 @@ before(async () => {
 });
 
 after(async () => {
+  server.closeAllConnections();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = previousNodeEnv;
+  if (previousVercel === undefined) delete process.env.VERCEL;
+  else process.env.VERCEL = previousVercel;
   delete process.env.JWT_SECRET;
 });
 
