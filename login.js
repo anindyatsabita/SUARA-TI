@@ -3,6 +3,7 @@ const adminForm = document.querySelector("#admin-login-form");
 const loginEmail = document.querySelector("#login-email");
 const loginPassword = document.querySelector("#login-password");
 const adminEmail = document.querySelector("#admin-email");
+const adminPassword = document.querySelector("#admin-password");
 const loginPasswordToggle = document.querySelector("#login-password-toggle");
 const loginFeedback = document.querySelector("#login-feedback");
 const roleTabs = [...document.querySelectorAll("[data-login-role]")];
@@ -29,6 +30,12 @@ const loginFields = {
       error: document.querySelector("#admin-email-error"),
       message: "Masukkan format email admin yang valid.",
       isInvalid: (input) => !input.value.trim() || !input.validity.valid,
+    },
+    {
+      input: adminPassword,
+      error: document.querySelector("#admin-password-error"),
+      message: "Password admin harus berisi minimal 8 karakter.",
+      isInvalid: (input) => input.value.length < 8,
     },
   ],
 };
@@ -77,7 +84,7 @@ Object.entries(loginFields).forEach(([role, fields]) => {
     try {
       const endpoint = role === "admin" ? "/auth/admin/login" : "/api/login";
       const body = role === "admin"
-        ? { email: adminEmail.value.trim() }
+        ? { email: adminEmail.value.trim(), password: adminPassword.value }
         : { email: loginEmail.value.trim(), password: loginPassword.value };
       const response = await fetch(endpoint, {
         method: "POST",
@@ -110,7 +117,7 @@ Object.entries(loginFields).forEach(([role, fields]) => {
         loginPassword.value = "";
         loginPassword.focus();
       } else {
-        adminEmail.focus();
+        adminPassword.focus();
       }
       submitButton.disabled = false;
       submitButton.classList.remove("is-pressed");

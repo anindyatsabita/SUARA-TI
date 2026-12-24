@@ -16,7 +16,9 @@ CREATE TABLE pihak_kampus (
 CREATE TABLE administrator (
   id_admin INT AUTO_INCREMENT PRIMARY KEY,
   nama_admin VARCHAR(100) NOT NULL,
-  email_admin VARCHAR(100) NOT NULL UNIQUE
+  email_admin VARCHAR(100) NOT NULL UNIQUE,
+  password_salt CHAR(32) NULL,
+  password_hash CHAR(128) NULL
 );
 
 CREATE TABLE form_aspirasi (

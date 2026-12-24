@@ -21,6 +21,12 @@ Halaman admin berada di `admin/`. Untuk mencoba antarmukanya tanpa backend, jala
 py -m http.server 8000
 ```
 
-Buka `http://localhost:8000/admin/dashboard.html`. Tidak ada aspirasi, lampiran, atau riwayat pembaruan dummy. Tanpa integrasi API, Dashboard dan Riwayat menampilkan state kosong. Login admin memerlukan endpoint backend `/auth/admin/login`.
+Buka `http://localhost:8000/admin/dashboard.html`. Tidak ada aspirasi, lampiran, atau riwayat pembaruan dummy. Tanpa integrasi API, Dashboard dan Riwayat menampilkan state kosong. Login admin menggunakan email dan password melalui endpoint backend `/auth/admin/login`. Setelah membuat akun admin di database, atur password dengan `node scripts/set-admin-password.js`. Untuk database yang sudah ada, tambahkan kolom password satu kali:
 
-Sebelum menghubungkan data nyata, backend perlu menyediakan kontrak field dan status yang konsisten dengan UI, menyimpan informasi tindak lanjut per pembaruan, serta memastikan API admin tidak mengirim identitas pengirim ke browser. Antarmuka admin sengaja hanya menampilkan pengirim sebagai anonim. Endpoint admin yang tersedia saat ini memeriksa email saja; autentikasi dan otorisasi server harus diperkuat sebelum digunakan untuk data nyata. Endpoint login mahasiswa yang digunakan UI juga belum sesuai dengan route dan field yang dipasang server.
+```sql
+ALTER TABLE administrator
+  ADD COLUMN password_salt CHAR(32) NULL,
+  ADD COLUMN password_hash CHAR(128) NULL;
+```
+
+Sebelum menghubungkan data nyata, backend perlu menyediakan kontrak field dan status yang konsisten dengan UI, menyimpan informasi tindak lanjut per pembaruan, serta memastikan API admin tidak mengirim identitas pengirim ke browser. Antarmuka admin sengaja hanya menampilkan pengirim sebagai anonim. Endpoint login mahasiswa yang digunakan UI juga belum sesuai dengan route dan field yang dipasang server.
