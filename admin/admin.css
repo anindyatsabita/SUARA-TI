@@ -67,6 +67,7 @@
 .admin-history-card .history-copy p { -webkit-line-clamp: 2; }
 .admin-history-card .update-context { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .admin-update-time { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.progress-card { position: relative; z-index: 1; }
 .progress-card-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
 .progress-card-actions .button[hidden] { display: none; }
 .status-editor { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
