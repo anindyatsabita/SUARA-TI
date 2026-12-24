@@ -1,13 +1,13 @@
 const studentForm = document.querySelector("#student-login-form");
 const adminForm = document.querySelector("#admin-login-form");
 const loginEmail = document.querySelector("#login-email");
-const loginPassword = document.querySelector("#login-password");
+const loginNim = document.querySelector("#login-nim");
 const adminEmail = document.querySelector("#admin-email");
 const adminPassword = document.querySelector("#admin-password");
-const loginPasswordToggle = document.querySelector("#login-password-toggle");
 const loginFeedback = document.querySelector("#login-feedback");
 const roleTabs = [...document.querySelectorAll("[data-login-role]")];
 const loginForms = { student: studentForm, admin: adminForm };
+const { api } = window.SuaraTiContract;
 
 const loginFields = {
   student: [
@@ -18,10 +18,10 @@ const loginFields = {
       isInvalid: (input) => !input.value.trim() || !input.validity.valid,
     },
     {
-      input: loginPassword,
-      error: document.querySelector("#login-password-error"),
-      message: "Password harus berisi minimal 8 karakter.",
-      isInvalid: (input) => input.value.length < 8,
+      input: loginNim,
+      error: document.querySelector("#login-nim-error"),
+      message: "NIM wajib diisi.",
+      isInvalid: (input) => !input.value.trim(),
     },
   ],
   admin: [
@@ -69,6 +69,7 @@ Object.entries(loginFields).forEach(([role, fields]) => {
       loginFeedback.hidden = true;
     });
   });
+
   loginForms[role].addEventListener("submit", async (event) => {
     event.preventDefault();
     const isValid = fields.map(validateLoginField).every(Boolean);
@@ -82,12 +83,13 @@ Object.entries(loginFields).forEach(([role, fields]) => {
     submitButton.classList.add("is-pressed");
     submitButton.disabled = true;
     try {
-      const endpoint = role === "admin" ? "/auth/admin/login" : "/api/login";
+      const endpoint = role === "admin" ? api.adminLogin : api.studentLogin;
       const body = role === "admin"
         ? { email: adminEmail.value.trim(), password: adminPassword.value }
-        : { email: loginEmail.value.trim(), password: loginPassword.value };
+        : { email: loginEmail.value.trim(), nim: loginNim.value.trim() };
       const response = await fetch(endpoint, {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
@@ -98,13 +100,13 @@ Object.entries(loginFields).forEach(([role, fields]) => {
         throw new Error("Respons login tidak dapat dibaca. Silakan coba lagi.");
       }
       if (!response.ok) throw new Error(result.message || result.error || "Login gagal. Silakan coba lagi.");
+
       if (role === "admin") {
         sessionStorage.setItem("suara-ti-admin-session", JSON.stringify({
-          token: result.token || "",
           name: result.nama || "",
           role: "admin",
         }));
-        window.location.replace(new URL("admin/dashboard.html", window.location.href).href);
+        window.location.replace("/admin/dashboard.html");
       } else {
         window.location.replace("/index.html");
       }
@@ -113,12 +115,8 @@ Object.entries(loginFields).forEach(([role, fields]) => {
         ? "Tidak dapat menghubungi server. Silakan coba lagi."
         : error.message || "Login gagal. Silakan coba lagi.";
       loginFeedback.hidden = false;
-      if (role === "student") {
-        loginPassword.value = "";
-        loginPassword.focus();
-      } else {
-        adminPassword.focus();
-      }
+      if (role === "student") loginNim.focus();
+      else adminPassword.focus();
       submitButton.disabled = false;
       submitButton.classList.remove("is-pressed");
     }
@@ -137,13 +135,6 @@ roleTabs.forEach((tab, index) => {
     event.preventDefault();
     showLoginForm(roleTabs[targetIndex].dataset.loginRole, true);
   });
-});
-
-loginPasswordToggle.addEventListener("click", () => {
-  const shouldShow = loginPassword.type === "password";
-  loginPassword.type = shouldShow ? "text" : "password";
-  loginPasswordToggle.setAttribute("aria-pressed", String(shouldShow));
-  loginPasswordToggle.setAttribute("aria-label", shouldShow ? "Sembunyikan password" : "Tampilkan password");
 });
 
 showLoginForm("student");

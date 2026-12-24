@@ -31,23 +31,34 @@ CREATE TABLE form_aspirasi (
   anonim TINYINT(1) NOT NULL DEFAULT 0,
   status VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
   lampiran VARCHAR(255) NULL,
+  nama_lampiran VARCHAR(180) NULL,
+  ukuran_lampiran INT UNSIGNED NULL,
   tanggal_kirim DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (nim) REFERENCES mahasiswa(nim),
   FOREIGN KEY (id_unit) REFERENCES pihak_kampus(id_unit),
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
-);
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE riwayat_status (
   id_riwayat INT AUTO_INCREMENT PRIMARY KEY,
   id_aspirasi INT NOT NULL,
   id_admin INT NULL,
   status VARCHAR(20) NOT NULL,
+  informasi_tindak_lanjut VARCHAR(500) NULL,
   tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
-  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
+  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin),
+  INDEX idx_riwayat_aspirasi_waktu (id_aspirasi, tanggal_update, id_riwayat)
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
+
+CREATE TABLE login_attempts (
+  ip_hash CHAR(64) PRIMARY KEY,
+  failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  locked_until DATETIME NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- test data
-INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
+-- Test data only. Configure the admin password with scripts/set-admin-password.js.
+INSERT INTO mahasiswa VALUES ('20260011', 'Test Mahasiswa', 'test@student.ac.id');
 INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');
 INSERT INTO pihak_kampus (nama_unit, email_unit) VALUES ('Bagian Akademik', 'akademik@kampus.ac.id');

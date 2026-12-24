@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <script src="shared/contract.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body data-page="form">
@@ -33,13 +34,13 @@
           <label for="category">Kategori</label>
           <select id="category" name="category" required>
             <option value="" selected disabled>Pilih kategori</option>
-            <option>Akademik</option>
-            <option>Fasilitas</option>
-            <option>Bullying dan Kekerasan</option>
-            <option>Administrasi</option>
-            <option>Keuangan dan Beasiswa</option>
-            <option>Teknologi dan Sistem Informasi</option>
-            <option>Lainnya</option>
+            <option value="akademik">Akademik</option>
+            <option value="fasilitas">Fasilitas</option>
+            <option value="bullying_dan_kekerasan">Bullying dan Kekerasan</option>
+            <option value="administrasi">Administrasi</option>
+            <option value="keuangan_dan_beasiswa">Keuangan dan Beasiswa</option>
+            <option value="teknologi_dan_sistem_informasi">Teknologi dan Sistem Informasi</option>
+            <option value="lainnya">Lainnya</option>
           </select>
         </div>
         <div class="form-field">
@@ -61,7 +62,7 @@
             <input id="attachment" name="attachment" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
             <span class="upload-copy">
               <strong data-upload-name>Pilih file atau seret ke sini</strong>
-              <span>JPG, PNG, atau PDF, maksimal 5 MB</span>
+              <span>JPG, PNG, atau PDF, maksimal 4 MB</span>
             </span>
           </label>
           <span class="upload-feedback" data-upload-feedback role="status" aria-live="polite"></span>

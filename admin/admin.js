@@ -1,23 +1,16 @@
 (() => {
   const page = document.body.dataset.adminPage;
-  const categories = [
-    "Akademik",
-    "Fasilitas",
-    "Bullying dan Kekerasan",
-    "Administrasi",
-    "Keuangan dan Beasiswa",
-    "Teknologi dan Sistem Informasi",
-    "Lainnya",
-  ];
-  const statuses = {
-    complete: { label: "Sudah Tuntas", icon: "✓" },
-    progress: { label: "Sedang Diproses", icon: "◷" },
-    pending: { label: "Belum Diproses", icon: "!" },
-  };
+  const { categories, statuses } = window.SuaraTiContract;
+  const { api } = window.SuaraTiContract;
   const savedSession = sessionStorage.getItem("suara-ti-admin-session");
-  const session = savedSession ? JSON.parse(savedSession) : null;
+  let session;
+  try {
+    session = savedSession ? JSON.parse(savedSession) : null;
+  } catch {
+    session = null;
+    sessionStorage.removeItem("suara-ti-admin-session");
+  }
   const adminName = session?.role === "admin" && session.name ? session.name : "Admin";
-  const storageKey = `suara-ti-admin-state-v2-${encodeURIComponent(adminName.toLocaleLowerCase("id"))}`;
   const returnKey = "suara-ti-admin-return-state";
   const listStateKey = `suara-ti-admin-list-state-${page}`;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,14 +23,38 @@
   let model;
   let revealObserver;
 
-  function loadModel() {
-    const stored = localStorage.getItem(storageKey);
-    if (!stored) return { records: [], updates: [], adminName };
-    const saved = JSON.parse(stored);
-    if (!Array.isArray(saved.records) || !Array.isArray(saved.updates)) {
-      throw new Error("Data admin tersimpan tidak valid.");
+  async function apiRequest(url, options = {}) {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+    });
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error("Respons server tidak dapat dibaca.");
     }
-    return { ...saved, adminName };
+    if (!response.ok) {
+      const error = new Error(result.error || result.message || "Permintaan tidak dapat diproses.");
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  }
+
+  async function loadModel() {
+    const [records, updates] = await Promise.all([
+      apiRequest(api.adminAspirations),
+      apiRequest(api.adminUpdates),
+    ]);
+    if (!Array.isArray(records) || !Array.isArray(updates)) {
+      throw new Error("Data dashboard dari server tidak valid.");
+    }
+    return { records, updates, adminName };
+  }
+
+  function categoryLabel(value) {
+    return categories.find((category) => category.value === value)?.label || value;
   }
 
   function escapeHtml(value) {
@@ -83,9 +100,9 @@
     container.innerHTML = `
       <fieldset class="filter-group">
         <legend>Kategori</legend>
-        ${categories.map((category, index) => `<label class="filter-option">
-          <input type="checkbox" data-category-option value="${escapeHtml(category)}" id="admin-filter-category-${index}">
-          <span class="custom-checkbox" aria-hidden="true"></span><span>${escapeHtml(category)}</span>
+      ${categories.map((category, index) => `<label class="filter-option">
+        <input type="checkbox" data-category-option value="${escapeHtml(category.value)}" id="admin-filter-category-${index}">
+        <span class="custom-checkbox" aria-hidden="true"></span><span>${escapeHtml(category.label)}</span>
         </label>`).join("")}
       </fieldset>
       <fieldset class="filter-group">
@@ -110,9 +127,9 @@
     const attachment = item.attachments.length ? `<span class="history-attachment">Lampiran tersedia</span>` : "";
     return `<article class="history-card panel-card reveal" style="--reveal-delay:${Math.min(index, 6) * 55}ms">
       <div class="history-copy">
-        <div class="history-card-topline"><span class="category-chip">${escapeHtml(item.category)}</span>${createUpvote(item)}</div>
+        <div class="history-card-topline"><span class="category-chip">${escapeHtml(categoryLabel(item.category))}</span>${createUpvote(item)}</div>
         <p>${escapeHtml(excerpt)}</p>
-        <span class="history-author">Anonim · ${escapeHtml(formatDate(item.createdAt))}</span>
+        <span class="history-author">${escapeHtml(item.authorName || "Anonim")} · ${escapeHtml(formatDate(item.createdAt))}</span>
         ${attachment}
       </div>
       <div class="history-progress">
@@ -129,7 +146,7 @@
     const aspirationExcerpt = item.text.length > 110 ? `${item.text.slice(0, 110).trimEnd()}…` : item.text;
     return `<article class="history-card admin-history-card panel-card reveal" style="--reveal-delay:${Math.min(index, 6) * 55}ms">
       <div class="history-copy">
-        <div class="history-card-topline"><span class="category-chip">${escapeHtml(item.category)}</span>${createUpvote({ upvotes: record?.upvotes || 0 })}</div>
+        <div class="history-card-topline"><span class="category-chip">${escapeHtml(categoryLabel(item.category))}</span>${createUpvote({ upvotes: record?.upvotes || 0 })}</div>
         <p>${escapeHtml(excerpt)}</p>
         <span class="update-context">Aspirasi: ${escapeHtml(aspirationExcerpt)}</span>
         <span class="admin-update-time">${escapeHtml(formatDate(item.updatedAt))}</span>
@@ -431,9 +448,16 @@
     document.addEventListener("click", (event) => {
       const logoutButton = event.target.closest("[data-logout]");
       if (logoutButton) {
-        localStorage.removeItem("suara-ti-admin-session");
-        sessionStorage.removeItem("suara-ti-admin-session");
-        window.location.href = "../login.html";
+        logoutButton.disabled = true;
+        apiRequest(api.logout, { method: "POST" })
+          .then(() => {
+            sessionStorage.removeItem("suara-ti-admin-session");
+            window.location.replace("/login.html");
+          })
+          .catch((error) => {
+            logoutButton.disabled = false;
+            showToast(error.message || "Tidak dapat keluar. Silakan coba lagi.", true);
+          });
         return;
       }
       const detailLink = event.target.closest("[data-detail-link]");
@@ -496,12 +520,12 @@
       : '<p class="empty-attachment">Tidak ada lampiran</p>';
     card.innerHTML = `
       <div class="detail-card-topline">
-        <span class="category-chip">${escapeHtml(record.category)}</span>${createUpvote(record)}
+        <span class="category-chip">${escapeHtml(categoryLabel(record.category))}</span>${createUpvote(record)}
       </div>
       <h2>Isi Aspirasi</h2>
       <p class="detail-copy">${escapeHtml(record.text)}</p>
       <div class="detail-meta admin-detail-meta">
-        <div><h3>Pengirim</h3><p>Anonim</p></div>
+        <div><h3>Pengirim</h3><p>${escapeHtml(record.authorName || "Anonim")}</p></div>
         <div><h3>Waktu dikirim</h3><p>${escapeHtml(formatDate(record.createdAt))}</p></div>
         <div><h3>Status Progress</h3><p data-detail-status>${statusBadge(record.status)}</p></div>
         <div><h3>Waktu diproses</h3><p data-processed-at>${escapeHtml(formatDate(record.processedAt))}</p></div>
@@ -683,74 +707,49 @@
       confirmDialog.close();
       saveButton.focus();
     });
-    document.querySelector("[data-confirm-status]").addEventListener("click", () => {
+    document.querySelector("[data-confirm-status]").addEventListener("click", async (event) => {
       const info = followUpInput.value.trim();
       if (selectedStatus === record.status || !info) {
         confirmDialog.close();
         updateForm(true);
         return;
       }
-      const now = new Date().toISOString();
-      const currentHistory = record.statusHistory?.length
-        ? record.statusHistory
-        : [{
-          status: record.status,
-          info: record.followUpInfo,
-          updatedAt: record.completedAt || record.processedAt || record.createdAt,
-        }];
-      const nextRecord = {
-        ...record,
-        status: selectedStatus,
-        followUpInfo: info,
-        updatedAt: now,
-        processedAt: record.processedAt || (selectedStatus !== "pending" ? now : null),
-        completedAt: selectedStatus === "complete" ? now : record.completedAt,
-      };
-      const update = {
-        id: `upd-${Date.now()}`,
-        recordId: record.id,
-        category: record.category,
-        text: record.text,
-        info,
-        status: selectedStatus,
-        updatedAt: now,
-        adminName: model.adminName,
-        upvotes: record.upvotes,
-      };
-      nextRecord.statusHistory = [
-        ...currentHistory,
-        { status: selectedStatus, info, updatedAt: now, adminName: model.adminName },
-      ];
-      const nextModel = {
-        ...model,
-        records: model.records.map((item) => item.id === record.id ? nextRecord : item),
-        updates: [update, ...model.updates],
-      };
+      const confirmButton = event.currentTarget;
+      confirmButton.disabled = true;
       try {
-        localStorage.setItem(storageKey, JSON.stringify(nextModel));
-      } catch {
+        const result = await apiRequest(`${api.adminAspirations}/${encodeURIComponent(record.id)}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: selectedStatus, info }),
+        });
+        const previousStatus = record.status;
+        Object.assign(record, {
+          status: result.status,
+          followUpInfo: result.followUpInfo,
+          updatedAt: result.updatedAt,
+          processedAt: record.processedAt || (result.status !== "pending" ? result.updatedAt : null),
+          completedAt: result.status === "complete" ? result.updatedAt : record.completedAt,
+          statusHistory: [
+            ...(record.statusHistory || []),
+            { status: result.status, info: result.followUpInfo, updatedAt: result.updatedAt, adminName: model.adminName },
+          ],
+        });
+        if (previousStatus === "complete" && result.status !== "complete") record.completedAt = null;
+        model.updates = await apiRequest(api.adminUpdates);
+        currentLabel.innerHTML = statusBadge(record.status);
+        document.querySelector("[data-detail-status]").innerHTML = statusBadge(record.status);
+        document.querySelector("[data-detail-card] [data-processed-at]").textContent = formatDate(record.processedAt);
+        document.querySelector("[data-detail-card] [data-completed-at]").textContent = formatDate(record.completedAt);
+        document.querySelector("[data-progress-copy]").textContent = record.followUpInfo;
         confirmDialog.close();
-        window.clearTimeout(toastTimer);
-        toast.classList.add("is-error");
-        toast.textContent = "Pembaruan tidak dapat disimpan di penyimpanan browser. Silakan coba lagi.";
-        toast.hidden = false;
-        toastTimer = window.setTimeout(() => { toast.hidden = true; }, 4500);
-        return;
+        closeEditor();
+        showToast("Pembaruan status berhasil disimpan.", false);
+      } catch (error) {
+        confirmDialog.close();
+        showToast(error.message || "Pembaruan status gagal disimpan.", true);
+      } finally {
+        confirmButton.disabled = false;
       }
-      Object.assign(record, nextRecord);
-      model = nextModel;
-      currentLabel.innerHTML = statusBadge(record.status);
-      document.querySelector("[data-detail-status]").innerHTML = statusBadge(record.status);
-      document.querySelector("[data-detail-card] [data-processed-at]").textContent = formatDate(record.processedAt);
-      document.querySelector("[data-detail-card] [data-completed-at]").textContent = formatDate(record.completedAt);
-      document.querySelector("[data-progress-copy]").textContent = info;
-      confirmDialog.close();
-      closeEditor();
-      toast.classList.remove("is-error");
-      toast.textContent = "Pembaruan status berhasil disimpan.";
-      toast.hidden = false;
-      window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3500);
     });
     document.addEventListener("click", (event) => {
       if (!event.target.closest(".status-select-anchor") && !options.hidden) closeOptions();
@@ -758,22 +757,45 @@
     updateForm();
   }
 
-  try {
-    model = loadModel();
-  } catch (error) {
+  function showToast(message, isError) {
     const toast = document.querySelector("[data-toast]");
-    toast.classList.add("is-error");
-    toast.textContent = error.message || "Data admin tidak dapat dimuat.";
+    toast.classList.toggle("is-error", isError);
+    toast.textContent = message;
     toast.hidden = false;
-    throw error;
+    window.setTimeout(() => { toast.hidden = true; }, 4500);
   }
-  setupHeader();
-  setupNavigation();
-  showReveals();
-  if (page === "dashboard") {
-    setupDashboardStats();
-    setupFilters();
+
+  async function initialize() {
+    try {
+      model = await loadModel();
+      setupHeader();
+      setupNavigation();
+      showReveals();
+      if (page === "dashboard") {
+        setupDashboardStats();
+        setupFilters();
+      }
+      if (page === "history") setupFilters();
+      if (page === "detail") setupDetail();
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        sessionStorage.removeItem("suara-ti-admin-session");
+        window.location.replace("/login.html");
+        return;
+      }
+      const toast = document.querySelector("[data-toast]");
+      toast.classList.add("is-error");
+      toast.textContent = error.message || "Data admin tidak dapat dimuat.";
+      toast.hidden = false;
+      const empty = document.querySelector("[data-empty-state]");
+      if (empty) {
+        empty.hidden = false;
+        empty.querySelector("[data-empty-title]").textContent = "Dashboard tidak dapat dimuat";
+        empty.querySelector("[data-empty-description]").textContent = error.message || "Silakan coba lagi.";
+      }
+      const card = document.querySelector("[data-detail-card]");
+      if (card) card.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Detail tidak dapat dimuat.")}</p>`;
+    }
   }
-  if (page === "history") setupFilters();
-  if (page === "detail") setupDetail();
+  initialize();
 })();

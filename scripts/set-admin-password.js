@@ -13,14 +13,13 @@ function hashPassword(password, salt) {
   });
 }
 
-function promptHidden(message) {
+function promptHidden(prompt) {
   return new Promise((resolve, reject) => {
     if (!process.stdin.isTTY || !process.stdin.setRawMode) {
       reject(new Error("Jalankan perintah ini pada terminal interaktif agar password tidak ditampilkan."));
       return;
     }
-
-    process.stdout.write(message);
+    process.stdout.write(prompt);
     process.stdin.setRawMode(true);
     process.stdin.setEncoding("utf8");
     process.stdin.resume();
@@ -56,7 +55,6 @@ async function main() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < 8) {
     throw new Error("Masukkan email valid dan password minimal 8 karakter.");
   }
-
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = await hashPassword(password, salt);
   const [result] = await pool.query(
