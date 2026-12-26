@@ -3,6 +3,7 @@ SUARA TI adalah sebuah layanan aspirasi berbasis website yang dirancang khusus u
 
 Website ini ditujukan khusus bagi mahasiswa aktif Program Studi Teknik Informatika. Ketentuan ini diterapkan untuk memastikan bahwa aspirasi yang disampaikan berasal dari mahasiswa yang sedang menjalani proses akademik dan aktivitas di lingkungan kampus. Dengan demikian, masyarakat umum, alumni, maupun mahasiswa dari program studi lain tidak memiliki akses untuk menyampaikan aspirasi pada platform ini. Untuk mendukung verifikasi tersebut, data pengguna akan disinkronisasikan secara langsung dengan data pada platform eSemesta.
 
+--- 
 ## Kelompok 7D
 
 | No. | Nama | NIM |
@@ -14,4 +15,5 @@ Website ini ditujukan khusus bagi mahasiswa aktif Program Studi Teknik Informati
 
 ## Live Website
 Kunjungi website kami dan suarakan aspirasimu!
-**[SUARA-TI]((https://suara-ti.vercel.app/login.html))**
+
+**[SUARA-TI](https://suara-ti.vercel.app/login.html)**
