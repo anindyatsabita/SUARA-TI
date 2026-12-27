@@ -32,11 +32,12 @@ CREATE TABLE form_aspirasi (
   status VARCHAR(20) NOT NULL DEFAULT 'Menunggu',
   lampiran VARCHAR(255) NULL,
   nama_lampiran VARCHAR(180) NULL,
+  ukuran_lampiran INT UNSIGNED NULL,
   tanggal_kirim DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (nim) REFERENCES mahasiswa(nim),
   FOREIGN KEY (id_unit) REFERENCES pihak_kampus(id_unit),
   FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
-);
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE riwayat_status (
   id_riwayat INT AUTO_INCREMENT PRIMARY KEY,
@@ -46,7 +47,18 @@ CREATE TABLE riwayat_status (
   informasi_tindak_lanjut VARCHAR(500) NULL,
   tanggal_update DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
-  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin)
+  FOREIGN KEY (id_admin) REFERENCES administrator(id_admin),
+  INDEX idx_riwayat_aspirasi_waktu (id_aspirasi, tanggal_update, id_riwayat)
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
+
+-- Satu akun hanya bisa satu upvote per aspirasi (primary key gabungan)
+CREATE TABLE upvote (
+  id_aspirasi INT NOT NULL,
+  nim VARCHAR(20) NOT NULL,
+  dibuat_pada DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_aspirasi, nim),
+  FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
+  FOREIGN KEY (nim) REFERENCES mahasiswa(nim)
 );
 
 CREATE TABLE login_attempts (
@@ -57,6 +69,6 @@ CREATE TABLE login_attempts (
 );
 
 -- Test data only. Configure the admin password with scripts/set-admin-password.js.
-INSERT INTO mahasiswa VALUES ('2024001', 'Test Mahasiswa', 'test@student.ac.id');
+INSERT INTO mahasiswa VALUES ('20260011', 'Test Mahasiswa', 'test@student.ac.id');
 INSERT INTO administrator (nama_admin, email_admin) VALUES ('Admin Test', 'admin@kampus.ac.id');
 INSERT INTO pihak_kampus (nama_unit, email_unit) VALUES ('Bagian Akademik', 'akademik@kampus.ac.id');

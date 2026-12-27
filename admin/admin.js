@@ -206,7 +206,7 @@
       sessionStorage.removeItem(returnKey);
     }
 
-    let sort = restored?.sort || "created-desc";
+    let sort = restored?.sort || (page === "dashboard" ? "upvotes-desc" : "created-desc");
     let selectedCategories = restored?.categories || [];
     let selectedStatuses = restored?.statuses || [];
     let draftCategories = [...selectedCategories];
@@ -250,8 +250,13 @@
         const dateDifference = new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
         const aUpvotes = a.upvotes || model.records.find((record) => record.id === a.recordId)?.upvotes || 0;
         const bUpvotes = b.upvotes || model.records.find((record) => record.id === b.recordId)?.upvotes || 0;
-        if (sort === "upvotes-desc") return bUpvotes - aUpvotes || dateDifference;
-        if (sort === "upvotes-asc") return aUpvotes - bUpvotes || dateDifference;
+        if (sort === "upvotes-desc" || sort === "upvotes-asc") {
+          const aDone = a.status === "complete";
+          const bDone = b.status === "complete";
+          if (aDone !== bDone) return aDone ? 1 : -1;
+          const direction = sort === "upvotes-desc" ? 1 : -1;
+          return (aDone ? 0 : (bUpvotes - aUpvotes) * direction) || dateDifference;
+        }
         return sort === "created-asc" ? -dateDifference : dateDifference;
       });
       const pageCount = Math.max(1, Math.ceil(sorted.length / 10));
