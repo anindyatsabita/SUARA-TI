@@ -503,6 +503,7 @@ a { color: inherit; }
 .upvote-button:active { transform: scale(.96); }
 .upvote-button.is-active { border-color: var(--navy); color: var(--white); background: var(--navy); }
 .upvote-button svg { width: 16px; height: 16px; fill: currentColor; }
+.upvote-button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .history-card .upvote-button { min-height: 26px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .visually-hidden[hidden] { display: none; }

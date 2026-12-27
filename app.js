@@ -8,7 +8,6 @@ function categoryLabel(value) {
 const page = document.body.dataset.page;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const storageKeys = {
-  upvotes: "suara-ti-upvotes",
   returnState: "suara-ti-detail-return-state",
 };
 
@@ -42,7 +41,16 @@ async function readJsonResponse(response, fallbackMessage) {
 }
 
 function upvoteCount(item) {
-  return Number(item.upvotes || 0) + (readStoredArray(storageKeys.upvotes).includes(item.id) ? 1 : 0);
+  return Number(item.upvotes || 0);
+}
+
+// Yang belum selesai di atas, diurutkan menurut upvote; yang selesai di bawah menurut tanggal
+function compareByUpvote(a, b, direction) {
+  const aDone = a.status === "complete";
+  const bDone = b.status === "complete";
+  if (aDone !== bDone) return aDone ? 1 : -1;
+  const byVotes = aDone ? 0 : (upvoteCount(b) - upvoteCount(a)) * direction;
+  return byVotes || recordTimestamp(b) - recordTimestamp(a);
 }
 
 function escapeHtml(value) {
@@ -61,9 +69,10 @@ function createStatusBadge(status) {
 }
 
 function createUpvoteButton(item) {
-  const voted = readStoredArray(storageKeys.upvotes).includes(item.id);
+  const voted = Boolean(item.voted);
   const count = upvoteCount(item);
-  return `<button class="upvote-button${voted ? " is-active" : ""}" type="button" data-upvote="${escapeHtml(item.id)}" aria-pressed="${voted}" aria-label="${voted ? "Batalkan upvote" : "Beri upvote"}; ${count} upvote">
+  const label = !item.canUpvote ? "Upvote tidak tersedia" : voted ? "Batalkan upvote" : "Beri upvote";
+  return `<button class="upvote-button${voted ? " is-active" : ""}" type="button" data-upvote="${escapeHtml(item.id)}" aria-pressed="${voted}" aria-label="${label}; ${count} upvote" title="${label}" ${item.canUpvote ? "" : "disabled"}>
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 10h10.2a2 2 0 0 0 1.9-1.4l1.5-5A2 2 0 0 0 18.7 11H14l.7-3.1A2.4 2.4 0 0 0 12.4 5L7 11v9Z"/></svg>
     <span>${count.toLocaleString("id-ID")}</span>
   </button>`;
@@ -176,7 +185,7 @@ function setupFilters() {
   const restored = savedState?.pageKey === pageKey ? savedState : null;
   if (restored) sessionStorage.removeItem(storageKeys.returnState);
 
-  let sort = restored?.sort || "created-desc";
+  let sort = restored?.sort || (page === "home" ? "upvotes-desc" : "created-desc");
   let selectedCategories = restored?.categories || [];
   let selectedStatuses = restored?.statuses || [];
   let currentPage = restored?.currentPage || 1;
@@ -214,8 +223,8 @@ function setupFilters() {
     const filtered = filterRecords(selectedCategories, selectedStatuses, filterSearch.value.trim());
     const compareCreated = (a, b) => recordTimestamp(b) - recordTimestamp(a);
     const sorted = [...filtered].sort((a, b) => {
-      if (sort === "upvotes-desc") return upvoteCount(b) - upvoteCount(a) || compareCreated(a, b);
-      if (sort === "upvotes-asc") return upvoteCount(a) - upvoteCount(b) || compareCreated(a, b);
+      if (sort === "upvotes-desc") return compareByUpvote(a, b, 1);
+      if (sort === "upvotes-asc") return compareByUpvote(a, b, -1);
       return sort === "created-asc" ? compareCreated(b, a) : compareCreated(a, b);
     });
     const pageCount = Math.max(1, Math.ceil(sorted.length / 10));
@@ -590,15 +599,21 @@ async function setupDetail() {
   }
 }
 
-function toggleUpvote(button) {
+async function toggleUpvote(button) {
   const item = records.find((record) => record.id === button.dataset.upvote);
   if (!item) return;
-  const upvotes = readStoredArray(storageKeys.upvotes);
-  const existingIndex = upvotes.indexOf(item.id);
-  if (existingIndex === -1) upvotes.push(item.id);
-  else upvotes.splice(existingIndex, 1);
-  localStorage.setItem(storageKeys.upvotes, JSON.stringify(upvotes));
-  button.outerHTML = createUpvoteButton(item);
+  button.disabled = true;
+  try {
+    const response = await fetch(`${api.aspirations}/${encodeURIComponent(item.id)}/upvote`, {
+      method: item.voted ? "DELETE" : "PUT",
+      credentials: "same-origin",
+    });
+    Object.assign(item, await readJsonResponse(response, "Upvote gagal disimpan."));
+    button.outerHTML = createUpvoteButton(item);
+  } catch (error) {
+    button.disabled = false;
+    window.alert(error.message);
+  }
 }
 
 function setupButtonsAndNavigation() {

@@ -14,6 +14,11 @@ function extensionOf(file) {
   return path.extname(file.originalname || "").toLowerCase();
 }
 
+function mimeTypeFor(filename) {
+  const extension = path.extname(filename || "").toLowerCase();
+  return ALLOWED.get(extension) || "image/jpeg";
+}
+
 function signatureMatches(extension, content) {
   if (!Buffer.isBuffer(content)) return false;
   if (extension === ".pdf") return content.subarray(0, 5).toString("ascii") === "%PDF-";
@@ -48,3 +53,4 @@ const upload = multer({
 module.exports = upload;
 module.exports.validateAttachment = validateAttachment;
 module.exports.MAX_BYTES = MAX_BYTES;
+module.exports.mimeTypeFor = mimeTypeFor;

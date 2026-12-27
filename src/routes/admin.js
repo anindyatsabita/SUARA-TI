@@ -1,18 +1,16 @@
 const express = require("express");
-const path = require("node:path");
 const contract = require("../../shared/contract");
 const { verifyToken, requireRole } = require("../middleware/auth");
 const { attachmentDisplayName, normalizeRecord } = require("./aspirasi");
+const { mimeTypeFor } = require("../middleware/upload");
 
 function toTimestamp(value) {
   return value ? new Date(value).toISOString() : null;
 }
 
-function mimeTypeFor(filename) {
-  const extension = path.extname(filename || "").toLowerCase();
-  if (extension === ".pdf") return "application/pdf";
-  if (extension === ".png") return "image/png";
-  return "image/jpeg";
+function findStatusTime(entries, matches) {
+  const found = entries.find((entry) => matches(contract.normalizeStatus(entry.status)));
+  return found ? toTimestamp(found.tanggal_update) : null;
 }
 
 function createAdminRouter(pool) {
@@ -23,7 +21,8 @@ function createAdminRouter(pool) {
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.nim, a.isi_aspirasi, a.kategori, a.anonim,
-                a.status, a.lampiran, a.nama_lampiran, a.ukuran_lampiran, a.tanggal_kirim, m.nama_mahasiswa
+                a.status, a.lampiran, a.nama_lampiran, a.ukuran_lampiran, a.tanggal_kirim, m.nama_mahasiswa,
+                (SELECT COUNT(*) FROM upvote u WHERE u.id_aspirasi = a.id_aspirasi) AS upvotes
          FROM form_aspirasi a JOIN mahasiswa m ON m.nim = a.nim
          ORDER BY a.tanggal_kirim DESC, a.id_aspirasi DESC`,
       );
@@ -54,11 +53,8 @@ function createAdminRouter(pool) {
         }));
         const latest = history[history.length - 1];
         record.followUpInfo = latest?.informasi_tindak_lanjut || "";
-        record.processedAt = history.find((entry) => contract.normalizeStatus(entry.status) !== "pending")
-          ? toTimestamp(history.find((entry) => contract.normalizeStatus(entry.status) !== "pending").tanggal_update)
-          : null;
-        const completed = [...history].reverse().find((entry) => contract.normalizeStatus(entry.status) === "complete");
-        record.completedAt = completed ? toTimestamp(completed.tanggal_update) : null;
+        record.processedAt = findStatusTime(history, (status) => status !== "pending");
+        record.completedAt = findStatusTime([...history].reverse(), (status) => status === "complete");
         record.attachments = [];
         if (row.lampiran) {
           const mimeType = mimeTypeFor(row.lampiran);
@@ -82,7 +78,8 @@ function createAdminRouter(pool) {
     try {
       const [rows] = await pool.query(
         `SELECT r.id_riwayat, r.id_aspirasi, r.status, r.informasi_tindak_lanjut,
-                r.tanggal_update, a.kategori, a.isi_aspirasi, ad.nama_admin
+                r.tanggal_update, a.kategori, a.isi_aspirasi, ad.nama_admin,
+                (SELECT COUNT(*) FROM upvote u WHERE u.id_aspirasi = a.id_aspirasi) AS upvotes
          FROM riwayat_status r
          JOIN form_aspirasi a ON a.id_aspirasi = r.id_aspirasi
          LEFT JOIN administrator ad ON ad.id_admin = r.id_admin
@@ -99,7 +96,7 @@ function createAdminRouter(pool) {
         status: contract.normalizeStatus(row.status),
         updatedAt: toTimestamp(row.tanggal_update),
         adminName: row.nama_admin || "",
-        upvotes: 0,
+        upvotes: Number(row.upvotes || 0),
       })));
     } catch (error) {
       next(error);

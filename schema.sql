@@ -51,6 +51,16 @@ CREATE TABLE riwayat_status (
   INDEX idx_riwayat_aspirasi_waktu (id_aspirasi, tanggal_update, id_riwayat)
 ) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
+-- Satu akun hanya bisa satu upvote per aspirasi (primary key gabungan)
+CREATE TABLE upvote (
+  id_aspirasi INT NOT NULL,
+  nim VARCHAR(20) NOT NULL,
+  dibuat_pada DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id_aspirasi, nim),
+  FOREIGN KEY (id_aspirasi) REFERENCES form_aspirasi(id_aspirasi),
+  FOREIGN KEY (nim) REFERENCES mahasiswa(nim)
+);
+
 CREATE TABLE login_attempts (
   ip_hash CHAR(64) PRIMARY KEY,
   failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,

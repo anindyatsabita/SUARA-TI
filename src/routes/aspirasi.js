@@ -3,8 +3,13 @@ const path = require("node:path");
 const contract = require("../../shared/contract");
 const { verifyToken, requireRole } = require("../middleware/auth");
 const uploadMiddleware = require("../middleware/upload");
-const { validateAttachment } = require("../middleware/upload");
+const { validateAttachment, mimeTypeFor } = require("../middleware/upload");
 const { getStorage } = require("../storage/cloudinary");
+const createUpvoteRouter = require("./upvote");
+
+const UPVOTE_COUNT = "(SELECT COUNT(*) FROM upvote u WHERE u.id_aspirasi = a.id_aspirasi) AS upvotes";
+// Parameter: NIM pengguna yang sedang login
+const HAS_VOTED = "EXISTS(SELECT 1 FROM upvote v WHERE v.id_aspirasi = a.id_aspirasi AND v.nim = ?) AS voted";
 
 const CATEGORY_LABELS = new Map(contract.categories.map(({ value, label }) => [value, label]));
 
@@ -44,7 +49,9 @@ function normalizeRecord(row, { own = false } = {}) {
     authorName,
     anonymous: Boolean(row.anonim),
     hasAttachment: Boolean(attachmentName),
-    upvotes: 0,
+    upvotes: Number(row.upvotes || 0),
+    voted: Boolean(Number(row.voted || 0)),
+    canUpvote: false,
   };
   if (own) {
     record.attachment = attachmentName ? {
@@ -60,23 +67,35 @@ function makeAttachmentUrl(id) {
   return `/aspirasi/${encodeURIComponent(id)}/lampiran`;
 }
 
-function mimeTypeFor(filename) {
-  const extension = path.extname(filename || "").toLowerCase();
-  if (extension === ".pdf") return "application/pdf";
-  if (extension === ".png") return "image/png";
-  return "image/jpeg";
-}
-
 function contentDispositionInline(filename) {
   const cleaned = String(filename || "lampiran").replace(/["\r\n]/g, "");
   const ascii = cleaned.replace(/[^\x20-\x7E]/g, "_") || "lampiran";
   return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
 }
 
+function parseAspirationInput(body = {}) {
+  const category = contract.normalizeCategory(body.category);
+  const aspiration = typeof body.aspiration === "string" ? body.aspiration.trim() : "";
+  if (!category || !aspiration || aspiration.length > 1000) {
+    throw Object.assign(
+      new Error("Kategori harus valid dan isi aspirasi wajib diisi (maksimal 1000 karakter)."),
+      { status: 400 },
+    );
+  }
+  const anonymous = body.anonymous === "on" || body.anonymous === "true" ? 1 : 0;
+  return { category, aspiration, anonymous };
+}
+
+function withUpvoteAccess(record, row, user) {
+  record.canUpvote = user.role === "mahasiswa" && row.nim !== user.nim && record.status !== "complete";
+  return record;
+}
+
 function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {}) {
   const router = express.Router();
   const resolveStorage = () => storage || getStorage();
   router.use(verifyToken);
+  router.use(createUpvoteRouter(pool));
 
   router.post(
     "/",
@@ -87,13 +106,8 @@ function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {})
       let transactionStarted = false;
       let attachment = null;
       try {
-        const category = contract.normalizeCategory(req.body.category);
-        const aspiration = typeof req.body.aspiration === "string" ? req.body.aspiration.trim() : "";
-        if (!category || !aspiration || aspiration.length > 1000) {
-          return res.status(400).json({ error: "Kategori harus valid dan isi aspirasi wajib diisi (maksimal 1000 karakter)." });
-        }
+        const { category, aspiration, anonymous } = parseAspirationInput(req.body);
         const extension = validateAttachment(req.file);
-        const anonymous = req.body.anonymous === "on" || req.body.anonymous === "true" ? 1 : 0;
         const originalName = req.file
           ? path.basename(req.file.originalname.replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 180)
           : null;
@@ -156,11 +170,12 @@ function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {})
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
-                a.tanggal_kirim, m.nama_mahasiswa
+                a.tanggal_kirim, m.nama_mahasiswa, a.nim, ${UPVOTE_COUNT}, ${HAS_VOTED}
          FROM form_aspirasi a JOIN mahasiswa m ON m.nim = a.nim
          ORDER BY a.tanggal_kirim DESC, a.id_aspirasi DESC`,
+        [req.user.nim || null],
       );
-      const records = rows.map((row) => normalizeRecord(row));
+      const records = rows.map((row) => withUpvoteAccess(normalizeRecord(row), row, req.user));
       res.json(records);
     } catch (error) {
       next(error);
@@ -171,7 +186,7 @@ function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {})
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
-                a.ukuran_lampiran, a.tanggal_kirim
+                a.ukuran_lampiran, a.tanggal_kirim, ${UPVOTE_COUNT}
          FROM form_aspirasi a
          WHERE a.nim = ?
          ORDER BY a.tanggal_kirim DESC, a.id_aspirasi DESC`,
@@ -267,15 +282,15 @@ function createAspirasiRouter(pool, { upload = uploadMiddleware, storage } = {})
     try {
       const [rows] = await pool.query(
         `SELECT a.id_aspirasi, a.nim, a.kategori, a.isi_aspirasi, a.status, a.anonim, a.lampiran, a.nama_lampiran,
-                a.ukuran_lampiran, a.tanggal_kirim, m.nama_mahasiswa
+                a.ukuran_lampiran, a.tanggal_kirim, m.nama_mahasiswa, ${UPVOTE_COUNT}, ${HAS_VOTED}
          FROM form_aspirasi a JOIN mahasiswa m ON m.nim = a.nim
          WHERE a.id_aspirasi = ?`,
-        [req.params.id],
+        [req.user.nim || null, req.params.id],
       );
       if (!rows.length) return res.status(404).json({ error: "Aspirasi tidak ditemukan" });
       const row = rows[0];
       const owner = req.user.role === "mahasiswa" && row.nim === req.user.nim;
-      const record = normalizeRecord(row, { own: owner });
+      const record = withUpvoteAccess(normalizeRecord(row, { own: owner }), row, req.user);
       const [history] = await pool.query(
         `SELECT status, informasi_tindak_lanjut, tanggal_update
          FROM riwayat_status WHERE id_aspirasi = ?
